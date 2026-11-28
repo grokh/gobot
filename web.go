@@ -410,6 +410,86 @@ func loadPage() {
 	buildTmpl = template.Must(template.ParseFiles("html/build.html"))
 }
 
+// siteMux is the TorilEQ site as gobot -port serves it: its two pages, the
+// names the designer's script asks for, and the files the pages load. A new
+// file the site serves needs a line here.
+func siteMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", eqHandler)
+	mux.HandleFunc("/build", buildHandler)
+	mux.HandleFunc("/build/names", namesHandler)
+	for _, f := range []string{"/style.css", "/form.js", "/build.js",
+		"/favicon.ico"} {
+		mux.Handle(f, http.FileServer(http.Dir("html")))
+	}
+	return mux
+}
+
+// sitePrefix is the path grokh.com's nginx serves the site under. It takes
+// the prefix off before it hands a request to gobot, so the site's own
+// handlers never see it, but the pages name their stylesheet and scripts
+// with it.
+const sitePrefix = "/torileq"
+
+// nginxMaxBody is nginx's client_max_body_size for grokh.com. A request that
+// says it carries more is refused there, before gobot sees it.
+const nginxMaxBody = 50 << 10
+
+// siteHeaders are the headers grokh.com's nginx adds to every answer, all
+// but Strict-Transport-Security, which means nothing without HTTPS. The
+// policy is the one that bites: it blocks inline script and style, and
+// anything loaded from another site.
+var siteHeaders = [][2]string{
+	{"X-Frame-Options", "SAMEORIGIN"},
+	{"X-Content-Type-Options", "nosniff"},
+	{"Referrer-Policy", "strict-origin-when-cross-origin"},
+	{"Content-Security-Policy", "default-src 'self';"},
+}
+
+// preview makes the site answer as it does on grokh.com, for gobot -port N
+// -preview: a way to look at a change in a browser before it's live. A bare
+// gobot -port shows the pages unstyled, since their files are asked for
+// under /torileq/, and lets through what nginx and the site's policy would
+// stop. So this stands in for nginx: the site is under sitePrefix, each
+// answer carries siteHeaders, and what nginx turns away is turned away. An
+// address outside the prefix isn't gobot's on grokh.com, so it gets a 404
+// and a line on stderr: that is how a link that forgets the prefix shows.
+// Two things differ from nginx on purpose. The answers say never to keep a
+// copy, so a browser can't go on showing a page from before an edit, and
+// the bare address goes to the site, to save typing the prefix.
+func preview(site http.Handler) http.Handler {
+	under := http.StripPrefix(sitePrefix, site)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		for _, kv := range siteHeaders {
+			h.Set(kv[0], kv[1])
+		}
+		h.Set("Cache-Control", "no-store")
+		switch {
+		case r.Method != "GET" && r.Method != "HEAD" && r.Method != "POST":
+			http.Error(w, "405 Not Allowed", http.StatusMethodNotAllowed)
+		case r.ContentLength > nginxMaxBody:
+			http.Error(w, "413 Request Entity Too Large",
+				http.StatusRequestEntityTooLarge)
+		case r.URL.Path == "/":
+			http.Redirect(w, r, sitePrefix+"/", http.StatusFound)
+		case r.URL.Path == sitePrefix:
+			http.Redirect(w, r, sitePrefix+"/", http.StatusMovedPermanently)
+		case strings.HasPrefix(r.URL.Path, sitePrefix+"/"):
+			under.ServeHTTP(w, r)
+		default:
+			// a browser asks for /favicon.ico by itself, whatever a page
+			// links, so that one says nothing about the pages
+			if r.URL.Path != "/favicon.ico" {
+				fmt.Fprintf(os.Stderr, "preview: %s %s is outside %s/, so "+
+					"grokh.com wouldn't send it to gobot\n", r.Method,
+					r.URL.Path, sitePrefix)
+			}
+			http.NotFound(w, r)
+		}
+	})
+}
+
 func eqHandler(w http.ResponseWriter, r *http.Request) {
 	// Errors while serving a request panic (see fatal)
 	defer webRecover(w, r, "Sorry, that search failed. Please try again.")

@@ -23,7 +23,7 @@ Katumi, a helper bot for TorilMUD, and the TorilEQ item search at grokh.com/tori
 | `items.go`, `mobs.go` | lookups in Kegor's `TorilDB.db` (its `eq` and `mobs` tables) |
 | `guess.go` | what Katumi suggests for a mistyped tell |
 | `who.go`, `time.go`, `online.go` | who lists, boots, hourly player counts |
-| `web.go`, `html/` | the TorilEQ site (`gobot -port`) |
+| `web.go`, `html/` | the TorilEQ site (`gobot -port`): the search, what the site serves (`siteMux`), and `-preview`, which answers as the site does behind nginx |
 | `build.go`, `best.go`, `html/build.*` | the site's build designer (`/build`, and `/build/names` for `build.js`), and its Fill (`best.go`), which fills a set with the best items for a stat |
 | `paste.go` | reading item names out of a list pasted into the site, and `-glist`'s |
 | `db.go` | opening, backing up and restoring `toril.db` |
@@ -50,7 +50,8 @@ Katumi, a helper bot for TorilMUD, and the TorilEQ item search at grokh.com/tori
 - **The published `toril.db` is an allowlist.** Only what `dbcopy_public.sql` lists is copied. Real names (`accounts.player_name`), hidden alts (`vis = 'f'`), load reports and the `online` table stay out, and nothing may add them. A new table or column stays private until it is listed there.
 - **`init_db.sql` has to match the live database**, lookup rows included. A class or race added by hand on the server goes into it too, and into `testNewClasses` in `full_test.go`. A new table also goes into `botTables` in `db.go` (`Test_BotTables` checks), and into the live database before that gobot is installed: `-bak` and `-res` refuse a database that lacks one of those tables.
 - **Never in the repo:** `toril.db`, `TorilDB.db`, `torildb.url` (Kegor's download link is his to share), `tokens.tin`, `ntfy.url`. `.gitignore` covers them.
-- **No inline script or style in `html/`.** grokh.com sends `Content-Security-Policy: default-src 'self'`, and `Test_PageCSP` checks the pages. A new file the site serves needs its own `http.Handle` in `gobot.go`'s `-port` case.
+- **No inline script or style in `html/`.** grokh.com sends `Content-Security-Policy: default-src 'self'`, and `Test_PageCSP` checks the pages. A new file the site serves needs a line in `siteMux`, in `web.go`.
+- **`-preview` repeats what grokh.com's nginx does**, and that nginx's config isn't in this repo: the prefix it takes off (`sitePrefix`), the headers it adds (`siteHeaders`), the largest request it takes (`nginxMaxBody`) and the methods it lets through, all in `web.go`. `Test_Preview` holds them to today's values. When the server's nginx config for the site changes, change them to match, or the preview shows a site that isn't the live one. Without `-preview`, `-port` must stay exactly what nginx reaches: the site at the top, adding no headers. `Test_PortRun` checks both.
 - **Begin every transaction on `toril.db` with `Begin()` on `OpenDB`'s handle**, which starts it with `BEGIN IMMEDIATE`. A transaction that reads before its first write, begun any other way, gets "database is locked" at once whenever another gobot is writing, without the 5-second wait. `testWhoWaits` checks `WhoBatch`.
 - The live `toril.db` stays in rollback-journal mode, by the owner's choice. `dbcopy.sh` works with either mode.
 - The build designer's class and race rules follow TorilMUD's builder docs where Kegor's `-ONLY` summaries differ, by the owner's choice: ANTI-RANGER bars hexblades, and ANTI-HUMAN or ANTI-ORC bars half-orcs. Don't change them to match his summaries.
@@ -59,7 +60,11 @@ Katumi, a helper bot for TorilMUD, and the TorilEQ item search at grokh.com/tori
 
 ## Previewing the site
 
-The page links `/torileq/style.css` and `/torileq/form.js`, and nginx strips that prefix on the server. A bare `gobot -port 8080` therefore shows the page unstyled. Put a reverse proxy in front that strips `/torileq/`, and run gobot in a folder holding a `TorilDB.db` copy, `html/` and an empty `logs/`.
+    go run . -port 8081 -preview     # then open http://127.0.0.1:8081/torileq/
+
+Run it in a folder holding `html/`, an empty `logs/` and a `TorilDB.db` copy. A checkout with the last two added will do: `.gitignore` covers both. `-preview` stands in for the server's nginx (README.md says how), so the pages load their stylesheet and scripts, the site's Content-Security-Policy is in force, and an address that leaves out `/torileq/` gets a 404 and a line on stderr. Read stderr after clicking around: that line is how a link that only works locally shows. Without `-preview`, a bare `gobot -port` shows the pages unstyled.
+
+The templates in `html/*.html` are read once, when gobot starts, so start it again after changing one. The stylesheet and the scripts are read for every request.
 
 ## The server
 

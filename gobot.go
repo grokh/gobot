@@ -201,6 +201,11 @@ func main() {
 			"password down twice.")
 	// port number for API / web server
 	var port = flag.String("port", "", "API / web server port, on 127.0.0.1.")
+	// for web.go preview(site http.Handler)
+	var asLive = flag.Bool("preview", false,
+		"With -port, answer as grokh.com does: under "+sitePrefix+"/, with "+
+			"nginx's headers and limits. For looking at a change in a "+
+			"browser before it's live.")
 
 	// Parse says what's wrong on stderr, which tintin leaves on its screen,
 	// so it goes in the log too: a flag this gobot doesn't take loses the
@@ -211,6 +216,11 @@ func main() {
 			os.Exit(0)
 		}
 		log.Printf("Bad flags for %s: %v\n", runName(), err)
+		os.Exit(2)
+	}
+	if *asLive && *port == "" {
+		fmt.Fprintln(os.Stderr, "-preview needs -port")
+		log.Printf("Bad flags for %s: -preview needs -port\n", runName())
 		os.Exit(2)
 	}
 
@@ -268,15 +278,14 @@ func main() {
 		}
 	case *port != "":
 		loadPage()
-		http.HandleFunc("/", eqHandler)
-		http.HandleFunc("/build", buildHandler)
-		http.HandleFunc("/build/names", namesHandler)
-		for _, f := range []string{"/style.css", "/form.js", "/build.js",
-			"/favicon.ico"} {
-			http.Handle(f, http.FileServer(http.Dir("html")))
+		var site http.Handler = siteMux()
+		if *asLive {
+			site = preview(site)
+			fmt.Fprintf(os.Stderr, "Preview at http://127.0.0.1:%s%s/\n",
+				*port, sitePrefix)
 		}
 		// nginx, on the same machine, is the only way in
-		err := http.ListenAndServe("127.0.0.1:"+*port, nil)
+		err := http.ListenAndServe("127.0.0.1:"+*port, site)
 		ChkErr(err)
 	}
 	for _, cmd := range cmds {

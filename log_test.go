@@ -120,6 +120,9 @@ func Test_RunLog(t *testing.T) {
 		{[]string{"-time", "1:02:03", "-nosuch", "x"}, 2,
 			"Bad flags for gobot -time: flag provided but not defined: -nosuch",
 			false},
+		// the preview is a way of serving the site, so it needs -port
+		{[]string{"-preview"}, 2,
+			"Bad flags for gobot -preview: -preview needs -port", false},
 		// the toril.db it makes has no tables
 		{[]string{"-time", "1:02:03"}, 1, "gobot -time: no such table: boots",
 			false},

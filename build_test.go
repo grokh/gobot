@@ -102,6 +102,7 @@ func testBuild(t *testing.T, src string) {
 	testBuildPost(t)
 	testBuildPage(t)
 	testBuildNames(t)
+	testSite(t)
 }
 
 func testSlotItem(t *testing.T, db *sql.DB) {

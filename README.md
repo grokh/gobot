@@ -39,6 +39,8 @@ The designer's Fill (`best.go`) fills a set with the items that give the most of
     sudo cp torileq.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl restart torileq
     systemctl status torileq && curl -sI https://www.grokh.com/torileq/ | head -1
 
+To look at a change to the site before it's live, run `gobot -port 8081 -preview` (or `go run . -port 8081 -preview`) in a folder that holds `html/`, an empty `logs/` and a copy of `TorilDB.db`, and open http://127.0.0.1:8081/torileq/. With `-preview`, gobot answers the way the site does behind grokh.com's nginx (`preview` in `web.go`): under `/torileq/`, with nginx's headers on every answer, among them the Content-Security-Policy that blocks inline script and style, with 405 for any method but GET, HEAD and POST, and with 413 for a request over nginx's 50 KB. An address outside `/torileq/` isn't gobot's on grokh.com, so it gets a 404 and a line on stderr, which is how a link or a file asked for without the prefix shows up. Two things differ from the server on purpose: every answer says `Cache-Control: no-store`, so a browser never shows a page from before an edit, and the bare address goes on to `/torileq/`. Without `-preview`, `-port` is what nginx reaches, and a browser pointed straight at it shows the pages unstyled, since they ask for their stylesheet and scripts under `/torileq/`.
+
 ## TorilDB.db
 
 `torildb.sh` downloads Kegor's `TorilDB.db` and puts it in the bot's folder, the website's, and `/home/trance/mud/torilmud`, where another character's tintin setup also answers `stat` with gobot. His download link stays out of the repo: put it on the first line of `/srv/bot/torildb.url`. Run the script daily from cron:

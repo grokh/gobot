@@ -1165,10 +1165,10 @@ func tellCommands() []tellCommand {
 			return withGuess(FindMob(oper), "mobs", oper)
 		}},
 		{name: "who", reply: func(_, oper string) []string {
-			return []string{Who(oper)}
+			return withCharGuess([]string{Who(oper)})
 		}},
 		{name: "clist", reply: func(_, oper string) []string {
-			return Clist(oper)
+			return withCharGuess(Clist(oper))
 		}, hint: func(oper string) string {
 			if len(strings.Fields(oper)) > 1 {
 				return ""
@@ -1177,16 +1177,16 @@ func tellCommands() []tellCommand {
 				" cleric 50"
 		}},
 		{name: "char", reply: func(_, oper string) []string {
-			return []string{CharInfo(oper)}
+			return withCharGuess([]string{CharInfo(oper)})
 		}},
 		{name: "find", reply: func(_, oper string) []string {
-			return []string{Find(oper)}
+			return withCharGuess([]string{Find(oper)})
 		}},
 		{name: "class", reply: func(char, oper string) []string {
 			return FindClass(oper, char)
 		}},
 		{name: "name", reply: func(_, oper string) []string {
-			return []string{Name(oper)}
+			return withCharGuess([]string{Name(oper)})
 		}},
 		{name: "addname", reply: func(char, oper string) []string {
 			return []string{AddName(oper, char)}
@@ -1266,6 +1266,10 @@ func ReplyTo(char string, tell string) (tells []string) {
 		if c.hint != nil {
 			hint = c.hint(oper)
 		}
+	} else if guess := bareItem(tell); guess != "" {
+		// before badCommand: star sapphire ring is that ring, not a typo of
+		// stat sapphire ring
+		txt = append(txt, guess)
 	} else if guess := badCommand(cmd, oper); guess != "" {
 		txt = append(txt, guess)
 	}

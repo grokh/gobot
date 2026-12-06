@@ -93,6 +93,16 @@ func Test_NyyLIB(t *testing.T) {
 		t.Errorf("NyyLIB clist tom cleric check failed: Expected: one line "+
 			"its trigger doesn't match, Actual: %q", none)
 	}
+	// and so do a clist and a char of a mistyped name: the 404, then the
+	// guess at who was meant, neither of which the trigger takes for an alt
+	for _, tell := range []string{"clist zod", "char zod"} {
+		lines := heard(t, "Yog", ReplyTo("Yog", tell))
+		if len(lines) != 2 || !strings.HasSuffix(lines[1], "Did you mean Zed?'") ||
+			nyyCharLine.MatchString(lines[0]) || nyyCharLine.MatchString(lines[1]) {
+			t.Errorf("NyyLIB %s check failed: Expected: a 404 and a guess of "+
+				"Zed that its trigger doesn't match, Actual: %q", tell, lines)
+		}
+	}
 }
 
 // heard is a reply from ReplyTo as the asker sees it: the MUD shows the

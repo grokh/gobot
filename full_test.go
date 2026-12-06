@@ -361,6 +361,7 @@ func Test_All(t *testing.T) {
 	chk(t, "ReplyTo("+char+", "+tell+")", good, txt)
 
 	testHelp(t)
+	testCharGuesses(t, db)
 	testCharChanges(t)
 	testWhoWaits(t, db)
 	testNewClasses(t, db)

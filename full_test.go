@@ -866,17 +866,53 @@ func testHelp(t *testing.T) {
 			}
 		}
 	}
+	// each command's entry says all there is to say of it: its help, which
+	// begins with how it's written, and its place in the ? menu, where it is
 	// named the way the menu shows a command: before what follows it, a
 	// comma or the end, as in "find <char/acct>", "hidden," and "help
 	// fstat)", not as in "<char/acct>"
-	shown := strings.Join(menu, "\n")
+	shown := strings.Join(menu(), "\n")
 	for _, c := range tellCommands() {
-		named := regexp.MustCompile(`(?m)[ :(]` + regexp.QuoteMeta(c.name) +
+		if len(c.help) == 0 || !strings.HasPrefix(c.help[0],
+			"Syntax: tell katumi "+c.name) {
+			t.Errorf("help check failed: %s's help is %q", c.name, c.help)
+		}
+		chk(t, "Help("+c.name+")", c.help, Help(c.name))
+		named := regexp.MustCompile(`(^|[ :(])` + regexp.QuoteMeta(c.name) +
 			`( <|,|\)|$)`)
-		if !named.MatchString(shown) {
-			t.Errorf("? menu check failed: no %s in %q", c.name, shown)
+		if !named.MatchString(c.menu) {
+			t.Errorf("? menu check failed: no %s in its own %q", c.name,
+				c.menu)
+		}
+		if c.group == "" || !strings.Contains(shown, c.group+": ") ||
+			!strings.Contains(shown, c.menu) {
+			t.Errorf("? menu check failed: %s (%q, %q) isn't in %q", c.name,
+				c.group, c.menu, shown)
 		}
 	}
+	// a word that would run a command gets that command's help, and no other
+	chk(t, "Help(HIDDEN?)", Help("hidden"), Help("HIDDEN?"))
+	chk(t, "Help(stats)", []string{"404 help file not found: stats",
+		"Did you mean 'tell katumi help stat'?"}, Help("stats"))
+	// the limits in the help are the ones the commands count with
+	for cmd, limit := range map[string]int{"stat": itemLimit,
+		"astat": loadsOnLimit, "mstat": mobLimit, "fstat": fstatLimit} {
+		want := ", up to " + strconv.Itoa(limit)
+		if cmd == "fstat" {
+			want = "Lists up to " + strconv.Itoa(limit) + " items"
+		}
+		if got := Help(cmd)[0]; !strings.Contains(got, want) {
+			t.Errorf("help %s check failed: no %q in %q", cmd, want, got)
+		}
+	}
+	func() {
+		defer func(was int) { fstatLimit = was }(fstatLimit)
+		fstatLimit = 3
+		if got := Help("fstat")[0]; !strings.Contains(got,
+			"Lists up to 3 items") {
+			t.Errorf("help fstat check failed: not fstatLimit's 3 in %q", got)
+		}
+	}()
 	fstat := strings.Join(ReplyTo("Yog", "help fstat"), "")
 	for _, want := range []string{"Stats: ac, age, agi, ", " maxagi, ", " mr, ",
 		"Resists: acid, ", " fire, ", "Slots: about, ", " ear, ", " on_body, ",

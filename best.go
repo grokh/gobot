@@ -58,11 +58,7 @@ type bestStat struct {
 func bestStats() []bestStat {
 	var list []bestStat
 	for _, s := range stats {
-		dir, ok := statDirs[s.abbr]
-		if !ok {
-			dir = 1
-		}
-		if dir != 0 {
+		if dir := statDir(s.abbr); dir != 0 {
 			list = append(list, bestStat{s.abbr, s.abbr, s.display, s.sql(),
 				dir})
 		}
@@ -343,15 +339,15 @@ func standsFor(p int, chosen string) []string {
 func suitedBy(c buildChar) users {
 	var need users
 	for p, part := range charParts {
+		if part.get(&c) == &c.sex && c.race == noSexRace {
+			continue
+		}
 		stands := standsFor(p, *part.get(&c))
 		for i, v := range part.values() {
 			if hasWord(stands, v) {
 				need[p] |= 1 << i
 			}
 		}
-	}
-	if c.race == noSexRace {
-		need[3] = 0
 	}
 	return need
 }
@@ -592,7 +588,11 @@ func newFiller(cands []*candidate, o bestOpts, c buildChar, kept []bool,
 	f.hands, _ = findHands(o.hands)
 	if !c.twoWeapons() {
 		f.hands.use = maps.Clone(f.hands.use)
-		delete(f.hands.use, dualSlot)
+		for _, s := range buildSlots {
+			if s.dual {
+				delete(f.hands.use, s.key)
+			}
+		}
 	}
 	slices.SortFunc(cands, func(a, b *candidate) int {
 		switch {
@@ -978,7 +978,7 @@ func (f *filler) planWith(on []int, apart bool) ([]*candidate, bool, error) {
 // fillHands is t after filling the hand slots the set doesn't keep, each way
 // the hands choice allows: two hands in all, counting what the set keeps, an
 // item that takes both counting twice, and a second weapon or held item only
-// with a first (seconds). Where two ways tie, the one tried first wins:
+// with a first (buildSlot's first). Where two ways tie, the one tried first wins:
 // leaving a slot empty first, then an item that takes one hand, then one
 // that takes both, slot by slot. It's done with t.
 func (f *filler) fillHands(t table) table {
@@ -999,8 +999,9 @@ func (f *filler) fillHands(t table) table {
 	var try func(i, left int, t table, put uint)
 	try = func(i, left int, t table, put uint) {
 		if i == len(handSlots) {
-			for key, s := range seconds {
-				if put&bit(key) != 0 && (kept|put)&bit(s.first) == 0 {
+			for _, s := range buildSlots {
+				if s.second() && put&bit(s.key) != 0 &&
+					(kept|put)&bit(s.first) == 0 {
 					return
 				}
 			}

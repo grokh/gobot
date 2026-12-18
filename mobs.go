@@ -26,6 +26,12 @@ var mobColumns = []string{"name", "zone", "equipment", "quests", "short_stats"}
 // longsword.
 const baseName = "rtrim(rtrim(name, '0123456789'), ' ')"
 
+// baseOf is baseName for a name gobot already holds: the name without its
+// number, taken off the same way.
+func baseOf(name string) string {
+	return strings.TrimRight(strings.TrimRight(name, "0123456789"), " ")
+}
+
 // mobLimit is the most mobs mstat lists.
 const mobLimit = 10
 
@@ -69,20 +75,12 @@ func findMob(db *sql.DB, oper string) ([]string, error) {
 	if err != nil || len(res) > 0 {
 		return res, err
 	}
-	for _, m := range nameMatches(oper) {
-		if m.op != "LIKE" || len(m.args) == 0 {
-			continue
-		}
-		query := "SELECT name, " + baseName +
-			" FROM mobs WHERE short_stats != ''"
-		args := make([]interface{}, len(m.args))
-		for n, arg := range m.args {
-			query += " AND name LIKE ?"
-			args[n] = arg
-		}
+	for _, m := range looseMatches(oper) {
+		test, args := m.sql()
 		var name, base string
-		err := db.QueryRow(query+" ORDER BY length(name), name LIMIT 1",
-			args...).Scan(&name, &base)
+		err := db.QueryRow("SELECT name, "+baseName+
+			" FROM mobs WHERE short_stats != '' AND "+test+
+			" ORDER BY length(name), name LIMIT 1", args...).Scan(&name, &base)
 		if err == sql.ErrNoRows {
 			continue
 		}
@@ -191,7 +189,7 @@ func carriers(db *sql.DB, name string) ([]string, error) {
 		"FROM mobs WHERE " + namedIn
 	args := []interface{}{name, name}
 	var zones itemZones
-	base := strings.TrimRight(strings.TrimRight(name, "0123456789"), " ")
+	base := baseOf(name)
 	if endsInNumber(name) && base != "" {
 		var err error
 		if zones, err = namesakeZones(db, name, base); err != nil {

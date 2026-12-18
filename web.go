@@ -229,10 +229,9 @@ func parseForm(r *http.Request) []string {
 	defer db.Close()
 	for _, m := range names {
 		var all []string
-		var allArgs []interface{}
-		for _, arg := range m.args {
-			all = append(all, "name "+m.op+" ?")
-			allArgs = append(allArgs, arg)
+		test, allArgs := m.sql()
+		if test != "" {
+			all = append(all, test)
 		}
 		if where != "" {
 			all = append(all, where)
@@ -265,13 +264,7 @@ func formNames(name string) []nameMatch {
 	if name == "" {
 		return []nameMatch{{}}
 	}
-	var ways []nameMatch
-	for _, m := range nameMatches(name) {
-		if m.op == "LIKE" && len(m.args) > 0 {
-			ways = append(ways, m)
-		}
-	}
-	return ways
+	return looseMatches(name)
 }
 
 // wornOrder is the ORDER BY term for the form's Worn Slot choice, with its ?

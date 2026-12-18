@@ -327,4 +327,28 @@ func testGuesses(t *testing.T) {
 		ReplyTo("Yog", "mstat gargoyle of dom"))
 	_, err = db.Exec("DELETE FROM mobs WHERE name LIKE 'a gargoyle of %'")
 	chkErr(t, err)
+
+	// a row Kegor has no stats for isn't an answer, however near its name:
+	// the loose lookup goes on to the nearest that has some
+	insertRows(t, db, "eq", []dbRow{
+		{"name": "a statless wand", "short_stats": "", "long_stats": ""},
+		{"name": "a statless wand of ice", "short_stats": "a statless wand " +
+			"of ice * Wt:1", "long_stats": "a statless wand of ice"}})
+	insertRows(t, db, "mobs", []dbRow{
+		{"name": "a statless ogre", "zone": "Waterdeep", "short_stats": "",
+			"long_stats": ""},
+		{"name": "a statless ogre chief", "zone": "Waterdeep",
+			"short_stats": "a statless ogre chief * L50",
+			"long_stats":  "a statless ogre chief"}})
+	chk(t, "ReplyTo(Yog, stat statless wand)",
+		[]string{"t Yog a statless wand of ice * Wt:1\n"},
+		ReplyTo("Yog", "stat statless wand"))
+	chk(t, "ReplyTo(Yog, mstat statless ogr)",
+		[]string{"t Yog a statless ogre chief * L50\n"},
+		ReplyTo("Yog", "mstat statless ogr"))
+	for _, table := range []string{"eq", "mobs"} {
+		_, err = db.Exec("DELETE FROM " + table +
+			" WHERE name LIKE 'a statless %'")
+		chkErr(t, err)
+	}
 }

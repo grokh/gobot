@@ -1080,3 +1080,41 @@ func Test_EqName(t *testing.T) {
 		t.Errorf("exactItem() of a labelled variant = %q", got)
 	}
 }
+
+// Test_NameMatch checks the one place a name match becomes SQL, the ways a
+// loose search tries, in order, and that baseOf takes the number off a name
+// as baseName does in SQL.
+func Test_NameMatch(t *testing.T) {
+	if test, args := (nameMatch{}).sql(); test != "" || len(args) != 0 {
+		t.Errorf("nameMatch{}.sql() check failed: %q %v", test, args)
+	}
+	var got []string
+	for _, m := range nameMatches("isha cloak") {
+		test, args := m.sql()
+		got = append(got, fmt.Sprintf("%s %q", test, args))
+	}
+	good := []string{`name = ? ["isha cloak"]`,
+		`name LIKE ? ["%isha cloak%"]`, `name LIKE ? ["%isha%cloak%"]`,
+		`name LIKE ? AND name LIKE ? ["%isha%" "%cloak%"]`}
+	chk(t, "nameMatches(isha cloak)", good, got)
+	got = nil
+	for _, m := range looseMatches("isha cloak") {
+		test, args := m.sql()
+		got = append(got, fmt.Sprintf("%s %q", test, args))
+	}
+	chk(t, "looseMatches(isha cloak)", good[1:], got)
+
+	db, err := sql.Open("sqlite3", ":memory:")
+	chkErr(t, err)
+	defer db.Close()
+	for _, name := range []string{"the bartender 12", "a longsword 2",
+		"a longsword", "a sword2", "room 101 7", "42", "a staff  ", ""} {
+		var base string
+		chkErr(t, db.QueryRow("SELECT "+baseName+" FROM (SELECT ? AS name)",
+			name).Scan(&base))
+		if got := baseOf(name); got != base {
+			t.Errorf("baseOf(%q) check failed: %q, where baseName gives %q",
+				name, got, base)
+		}
+	}
+}

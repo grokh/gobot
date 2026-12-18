@@ -370,32 +370,18 @@ func itemNamed(db *sql.DB, name string) (*buildItem, error) {
 // last way, finds them all.
 func looseItems(db *sql.DB, name string, s buildSlot, limit int) (
 	[]*buildItem, error) {
-	var ways []nameMatch
-	for _, m := range nameMatches(name) {
-		if m.op == "LIKE" && len(m.args) > 0 {
-			ways = append(ways, m)
-		}
-	}
+	ways := looseMatches(name)
 	if len(ways) == 0 {
 		return nil, nil
 	}
-	like := func(m nameMatch) (string, []interface{}) {
-		var tests []string
-		var args []interface{}
-		for _, a := range m.args {
-			tests = append(tests, "name LIKE ?")
-			args = append(args, a)
-		}
-		return strings.Join(tests, " AND "), args
-	}
-	where, args := like(ways[len(ways)-1])
+	where, args := ways[len(ways)-1].sql()
 	slotTest, slotArgs := s.sql()
 	args = append(args, slotArgs...)
 	order := "0"
 	if len(ways) > 1 {
 		order = "CASE"
 		for n, m := range ways[:len(ways)-1] {
-			test, targs := like(m)
+			test, targs := m.sql()
 			order += fmt.Sprintf(" WHEN %s THEN %d", test, n)
 			args = append(args, targs...)
 		}

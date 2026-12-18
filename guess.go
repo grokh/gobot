@@ -187,7 +187,7 @@ func tableNames(db *sql.DB, table string) (names, lower []string, err error) {
 			return nil, nil, err
 		}
 		if table == "mobs" { // the bartender 12 is the bartender
-			name = strings.TrimRight(strings.TrimRight(name, "0123456789"), " ")
+			name = baseOf(name)
 		}
 		if name == "" || seen[name] {
 			continue

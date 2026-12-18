@@ -20,11 +20,38 @@ func NotFound(four string, oper string) string {
 	return "404 " + four + " not found: " + oper
 }
 
-// nameMatch is one way of matching the requested item name: eq's name
-// column has to match every arg using op.
+// nameMatch is one way of matching a requested name: the name column, of eq
+// or of mobs, has to match every arg using op.
 type nameMatch struct {
 	op   string
 	args []string
+}
+
+// sql is the match as a test of the name column, with its ? values. Every
+// search by name tests the column with it: stat, mstat, the site's form and
+// a designer slot. It's "" for a match with nothing to test.
+func (m nameMatch) sql() (string, []interface{}) {
+	var tests []string
+	args := make([]interface{}, len(m.args))
+	for n, arg := range m.args {
+		tests = append(tests, "name "+m.op+" ?")
+		args[n] = arg
+	}
+	return strings.Join(tests, " AND "), args
+}
+
+// looseMatches are the ways of nameMatches after the exact name, best match
+// first: what a search tries that has its own way with the exact name
+// (mstat), or wants everything a name could mean (the site's form, a
+// designer slot).
+func looseMatches(oper string) []nameMatch {
+	var ways []nameMatch
+	for _, m := range nameMatches(oper) {
+		if m.op == "LIKE" && len(m.args) > 0 {
+			ways = append(ways, m)
+		}
+	}
+	return ways
 }
 
 // nameMatches lists the ways FindItem matches a name, best match first.
@@ -58,15 +85,11 @@ func findStats(db *sql.DB, m nameMatch, length string) (
 	if len(m.args) == 0 {
 		return foundItem{}, false, nil
 	}
-	query := "SELECT name, " + length + " FROM eq WHERE "
-	args := make([]interface{}, len(m.args))
-	for n, arg := range m.args {
-		query += "name " + m.op + " ? AND "
-		args[n] = arg
-	}
 	// a row without stats isn't an answer; of loose matches, the shortest
 	// name is the one closest to what was asked for
-	query += length + " != '' ORDER BY length(name), name LIMIT 1"
+	test, args := m.sql()
+	query := "SELECT name, " + length + " FROM eq WHERE " + test + " AND " +
+		length + " != '' ORDER BY length(name), name LIMIT 1"
 	var name, text sql.NullString
 	switch err := db.QueryRow(query, args...).Scan(&name, &text); err {
 	case nil:
@@ -236,11 +259,9 @@ func lookUpItem(db *sql.DB, oper, length string, namesakes bool) (
 // longsword 10. It returns up to itemLimit of them, and how many more there
 // are.
 func sameName(db *sql.DB, name, length string) ([]foundItem, int, error) {
-	// the name without its number, taken off as baseName takes it
-	base := strings.TrimRight(strings.TrimRight(name, "0123456789"), " ")
 	rows, err := db.Query("SELECT name, "+length+" FROM eq WHERE "+baseName+
 		" = ? COLLATE NOCASE AND "+length+" != '' "+
-		"ORDER BY name = ? DESC, length(name), name", base, name)
+		"ORDER BY name = ? DESC, length(name), name", baseOf(name), name)
 	if err != nil {
 		return nil, 0, err
 	}

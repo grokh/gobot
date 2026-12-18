@@ -729,3 +729,74 @@ func buildDown(t *testing.T, what string, code int, page, names string) {
 			w.Code, w.Body.String())
 	}
 }
+
+// Test_SlotKeys checks the tables that name the designer's slots from
+// outside buildSlots. A key in one of them that is no slot's would do
+// nothing, and say nothing.
+func Test_SlotKeys(t *testing.T) {
+	isKey := func(table, key string) {
+		t.Helper()
+		if slotIndex(key) < 0 {
+			t.Errorf("%s names %q, which is no slot in buildSlots", table, key)
+		}
+	}
+	isHand := func(table, key string) {
+		t.Helper()
+		if !hasWord(handSlots, key) {
+			t.Errorf("%s names %q, which is no slot in handSlots", table, key)
+		}
+	}
+	for _, k := range handSlots {
+		isKey("handSlots", k)
+	}
+	for _, c := range covers {
+		isKey("covers", c.slot)
+		isKey("covers", c.what)
+	}
+	for _, h := range handChoices {
+		for k := range h.use {
+			isHand("handChoices' "+h.abbr, k)
+		}
+	}
+	for name, labels := range equipLabels {
+		for _, l := range labels {
+			if !strings.Contains(fmt.Sprint(buildSlots), " "+l+" ") {
+				t.Errorf("equipLabels' %q names %q, which is no slot's label",
+					name, l)
+			}
+		}
+	}
+	// what a row says of its own slot: a second has a first to go with,
+	// which is no second itself, and both take a hand, as dual wield does
+	for _, s := range buildSlots {
+		if s.second() != (s.firstName != "") {
+			t.Errorf("slot %s has first %q and firstName %q", s.key, s.first,
+				s.firstName)
+		}
+		if s.second() {
+			isHand(s.key+"'s first", s.first)
+			isHand("a second", s.key)
+			if n := slotIndex(s.first); n >= 0 && buildSlots[n].second() {
+				t.Errorf("slot %s's first, %s, is a second too", s.key,
+					s.first)
+			}
+		}
+		if s.dual {
+			isHand("dual wield", s.key)
+		}
+	}
+	// the slots a body lacks come from the rows too
+	for race, good := range map[string][]string{
+		tailRace: {"ear1", "ear2", "legs", "feet"},
+		"Human":  {"tail"},
+		"":       {"tail"},
+	} {
+		chk(t, "bareSlots("+race+")", good, bareSlots(race))
+	}
+	// a stat is better more unless statDirs says otherwise
+	for abbr, good := range map[string]int{"hit": 1, "svsp": -1, "age": 0} {
+		if dir := statDir(abbr); dir != good {
+			t.Errorf("statDir(%s) check failed: %d, not %d", abbr, dir, good)
+		}
+	}
+}

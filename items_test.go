@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -691,10 +692,78 @@ func testWeb(t *testing.T, src string) {
 		{"by worn slot, unwearable after worn", short(
 			"zoneName", "Skullport", "orderBy", "worn"),
 			[]string{studShort, rubyShort, "a pet catalog"}},
+		// what the form never sends, but a link can: read as fstat reads it
+		{"zone, in any case", short("zoneName", "westgate"),
+			[]string{markShort}},
+		{"type, in any case", short("type", "weapon"),
+			[]string{swordShort, stilettoShort}},
+		{"attribute, by another name fstat takes", short("attrib1",
+			"max agility", "compareAttrib1", "gt", "valueAttrib1", "0"),
+			[]string{rubyShort}},
+		{"slot, by another name fstat takes", short("worn", "ears"),
+			[]string{studShort, rubyShort}},
+		{"a value with spaces around it", short("attrib1", "maxagi",
+			"compareAttrib1", "gt", "valueAttrib1", " 0 "),
+			[]string{rubyShort}},
+		// not every item with the attribute, as a value SQLite took for
+		// text once found
+		{"a value that's no number", short("attrib1", "hit",
+			"compareAttrib1", "lt", "valueAttrib1", "abc"), nil},
+		{"a value that's no whole number", short("attrib1", "hit",
+			"compareAttrib1", "gt", "valueAttrib1", "0.5"), nil},
+		// nothing, rather than the search without the field
+		{"an attribute the form doesn't list, with a type", short("attrib1",
+			"blah", "type", "WEAPON"), nil},
+		{"a slot the form doesn't list, with a type", short("worn", "nose",
+			"type", "WEAPON"), nil},
+		// nor the first of the four slots the form calls Can't Wear
+		{"a slot by a name four of them share", short("worn", "can't wear"),
+			nil},
 	}
 	for _, c := range checks {
 		chk(t, "parseForm() "+c.what, c.good, post(c.form))
 		chk(t, "parseForm() by link, "+c.what, c.good, get(c.form))
+	}
+
+	// The form's search is fstat's: whatever the form can ask for tests eq
+	// just as the fstat field for it does, since both come from fstatThings.
+	for _, th := range fstatThings {
+		form, oper := url.Values{}, th.kind+" "+th.name
+		switch key, box := boxKey(th); {
+		case box:
+			form.Set(key, "on")
+		case th.kind == "stat":
+			form = url.Values{"attrib1": {th.name}, "compareAttrib1": {"lt"},
+				"valueAttrib1": {"3"}}
+			oper = th.name + " < 3"
+		case th.kind == "slot":
+			form.Set("worn", th.name)
+		default:
+			t.Errorf("formQuery() check failed: the form has no field for "+
+				"%s %s", th.kind, th.name)
+			continue
+		}
+		where, args, _ := formQuery(httptest.NewRequest("GET",
+			"/?"+form.Encode(), nil)).sql()
+		want, wantArgs, _ := readFstat(oper).sql()
+		if where == "" || where != want ||
+			fmt.Sprint(args) != fmt.Sprint(wantArgs) {
+			t.Errorf("formQuery() check failed: %s is %q %v, but fstat %s "+
+				"is %q %v", form.Encode(), where, args, oper, want, wantArgs)
+		}
+	}
+	for form, oper := range map[string]string{
+		"zoneName=Westgate": "zone Westgate",
+		"type=PET_CATALOG":  "type PET_CATALOG",
+	} {
+		where, args, _ := formQuery(httptest.NewRequest("GET", "/?"+form,
+			nil)).sql()
+		want, wantArgs, _ := readFstat(oper).sql()
+		if where == "" || where != want ||
+			fmt.Sprint(args) != fmt.Sprint(wantArgs) {
+			t.Errorf("formQuery() check failed: %s is %q %v, but fstat %s "+
+				"is %q %v", form, where, args, oper, want, wantArgs)
+		}
 	}
 	// a POST reads its form, not the address it was sent to, which can be
 	// a link with a box the form has since unticked
@@ -722,6 +791,29 @@ func testWeb(t *testing.T, src string) {
 		!strings.Contains(page, `<option value="ac">Armor Class</option>`) ||
 		strings.Contains(page, `value="armor"`) {
 		t.Errorf("eqHandler() check failed: GET %d:\n%s", w.Code, page)
+	}
+	// The page's search fields are the ones parseForm reads and a link
+	// holds, no more and no fewer: the Usable By boxes are written out in
+	// index.html, not made from a table. The boxes that only show and hide a
+	// part of the form, the pasted list and the button aren't search fields.
+	onPage := map[string]bool{}
+	for _, m := range regexp.MustCompile(
+		`<(?:input|select|textarea)[^>]* name="([^"]+)"`).
+		FindAllStringSubmatch(page, -1) {
+		if name := m[1]; !strings.HasPrefix(name, "chk") && name != "list" &&
+			name != "submit" {
+			onPage[name] = true
+		}
+	}
+	for _, key := range formKeys() {
+		if !onPage[key] {
+			t.Errorf("eqHandler() check failed: the page has no %s field", key)
+		}
+		delete(onPage, key)
+	}
+	for name := range onPage {
+		t.Errorf("eqHandler() check failed: parseForm reads no %s field, "+
+			"which the page has", name)
 	}
 	form := url.Values{"itemName": {"stiletto"}, "format": {"long"},
 		"orderBy": {"name"}, "ascDesc": {"up"}}

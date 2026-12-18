@@ -133,8 +133,9 @@ func (f fstatField) text(words bool) string {
 }
 
 // fstatThing is something a field can name: a stat, resist, slot, effect,
-// flag, or who can use an item. The tables in items.go, which the TorilEQ
-// form searches on too, list them all.
+// flag, or who can use an item. The tables in items.go list them all. The
+// TorilEQ form's search is made of the same fields (formQuery in web.go), so
+// how eq is tested for each of them is written here alone.
 type fstatThing struct {
 	kind, name string
 	sql        string // a stat's or resist's value, as SQL (see stat.sql)

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -81,12 +82,12 @@ func fillStructs() Page {
 	return p
 }
 
-// compareSQL maps the form's attribute comparisons to SQL. Any other value
-// is ignored, so the query never gets a ? without a value to go with it.
-var compareSQL = map[string]string{
-	"gt": " > ?",
-	"lt": " < ?",
-	"et": " = ?",
+// formOps maps the form's attribute comparisons to fstat's operators, as
+// SQL. With any other value the attribute is searched for alone.
+var formOps = map[string]string{
+	"gt": ">",
+	"lt": "<",
+	"et": "=",
 }
 
 // orderSQL maps the form's Order By choices to eq columns.
@@ -101,9 +102,9 @@ func vals(v ...interface{}) []interface{} {
 	return v
 }
 
-// noMatch is the test for a value the form never offers, like an attribute
+// noMatch is the field for a value the form never offers, like an attribute
 // it doesn't list: it matches nothing, rather than being left out.
-const noMatch = "0"
+var noMatch = fstatField{test: "0"}
 
 // formValue is the search field called key: from the form for a POST, or
 // from the address for a GET, never a mix. A box left unticked isn't sent,
@@ -116,28 +117,95 @@ func formValue(r *http.Request, key string) string {
 	return r.FormValue(key)
 }
 
+// boxKey is the name of the form's checkbox for t, if it has one: a resist,
+// effect or flag by its name, and who can use an item by theirs after a !.
+func boxKey(t fstatThing) (string, bool) {
+	switch t.kind {
+	case "resist", "effect", "flag":
+		return t.name, true
+	case "usable":
+		return "!" + t.name, true
+	}
+	return "", false
+}
+
 // formKeys are the names of the TorilEQ form's search fields: the ones
 // parseForm reads, and searchLink puts in a link.
 func formKeys() []string {
 	keys := []string{"itemName", "zoneName", "attrib1", "compareAttrib1",
 		"valueAttrib1", "attrib2", "compareAttrib2", "valueAttrib2", "worn",
 		"type", "orderBy", "ascDesc", "format"}
-	for _, u := range usableBy {
-		keys = append(keys, u.abbr)
-	}
-	for _, e := range effects {
-		keys = append(keys, e.abbr)
-	}
-	for _, res := range resists {
-		keys = append(keys, res.abbr)
-	}
-	for _, f := range flags {
-		keys = append(keys, f.abbr)
-	}
-	for _, s := range supps {
-		keys = append(keys, s.abbr)
+	for _, t := range fstatThings {
+		if k, ok := boxKey(t); ok {
+			keys = append(keys, k)
+		}
 	}
 	return keys
+}
+
+// formThing is the one thing of kind that name means, read as fstat reads a
+// name (findThing): the name the form posts, or any other it goes by, like
+// armor for ac, which links made when the form listed the Armor affect
+// apart, or a copy of that form in a browser's cache, can still send.
+func formThing(name, kind string) (fstatThing, bool) {
+	if found := findThing(name, kind); len(found) == 1 {
+		return found[0], true
+	}
+	return fstatThing{}, false
+}
+
+// formQuery reads the fields filled in on the TorilEQ form as the fstat
+// search they come to, so the site and fstat test eq the same way, by the
+// same fields (fstatThings, readFree). An attribute or slot the form doesn't
+// list, or a value to compare that isn't a whole number, matches nothing.
+func formQuery(r *http.Request) fstatQuery {
+	var q fstatQuery
+	add := func(f fstatField) {
+		q = append(q, fstatPart{ok: true, field: f})
+	}
+	free := func(kind, key string) {
+		if f, _, ok := readFree(kind, formValue(r, key)); ok {
+			add(f)
+		}
+	}
+
+	free("zone", "zoneName")
+	for _, n := range []string{"1", "2"} {
+		name := formValue(r, "attrib"+n)
+		if name == "" {
+			continue
+		}
+		t, ok := formThing(name, "stat")
+		if !ok {
+			add(noMatch)
+			continue
+		}
+		op, compared := formOps[formValue(r, "compareAttrib"+n)]
+		value := strings.TrimSpace(formValue(r, "valueAttrib"+n))
+		switch num, err := strconv.Atoi(value); {
+		case !compared || value == "":
+			add(t.field()) // has the attribute at all
+		case err != nil:
+			add(noMatch)
+		default:
+			add(t.compare(op, num))
+		}
+	}
+	if worn := formValue(r, "worn"); worn != "" {
+		if t, ok := formThing(worn, "slot"); ok {
+			add(t.field())
+		} else {
+			add(noMatch)
+		}
+	}
+	free("type", "type")
+	// the boxes: Usable By leaves out items with the restriction
+	for _, t := range fstatThings {
+		if k, ok := boxKey(t); ok && formValue(r, k) != "" {
+			add(t.field())
+		}
+	}
+	return q
 }
 
 // parseForm searches TorilDB.db for the items matching every field filled
@@ -148,85 +216,12 @@ func parseForm(r *http.Request) []string {
 		length = "short_stats"
 	}
 
-	var tests []string
-	var args []interface{}
-	add := func(test string, targs []interface{}) {
-		tests = append(tests, test)
-		args = append(args, targs...)
-	}
-
-	if zone := formValue(r, "zoneName"); zone != "" {
-		// the zone, or one of the zones of an item that loads in several
-		add("instr(? || zone || ?, ?) > 0",
-			vals(zoneSep, zoneSep, zoneSep+zone+zoneSep))
-	}
-
-	for _, n := range []string{"1", "2"} {
-		abbr := formValue(r, "attrib"+n)
-		if abbr == "" {
-			continue
-		}
-		s, ok := findStat(abbr)
-		if !ok {
-			add(noMatch, nil)
-			continue
-		}
-		cmp, ok := compareSQL[formValue(r, "compareAttrib"+n)]
-		if v := formValue(r, "valueAttrib"+n); ok && v != "" {
-			add(s.sql()+cmp, vals(v))
-		} else {
-			add(s.sql()+" != 0", nil) // has the attribute at all
-		}
-	}
-
-	if worn := formValue(r, "worn"); worn != "" {
-		if s, ok := findSlot(worn); ok {
-			add(hasToken("worn", s.worn...))
-		} else {
-			add(noMatch, nil)
-		}
-	}
-
-	if t := formValue(r, "type"); t != "" {
-		add("type = ?", vals(t))
-	}
-
-	// Usable By: leave out items with the restriction
-	for _, u := range usableBy {
-		if formValue(r, u.abbr) != "" {
-			test, targs := hasToken("item_flags", u.restrict)
-			add("NOT "+test, targs)
-		}
-	}
-
-	for _, e := range effects {
-		if formValue(r, e.abbr) != "" {
-			add(hasToken("affect_flags", e.token))
-		}
-	}
-
-	for _, res := range resists {
-		if formValue(r, res.abbr) != "" {
-			add(col(res.col)+" > 0", nil)
-		}
-	}
-
-	for _, f := range flags {
-		if formValue(r, f.abbr) != "" {
-			add(f.match())
-		}
-	}
-
-	for _, s := range supps {
-		if formValue(r, s.abbr) != "" {
-			add(s.test, nil)
-		}
-	}
-
+	q := formQuery(r)
 	names := formNames(formValue(r, "itemName"))
-	if len(tests) == 0 && len(names[0].args) == 0 {
+	if len(q) == 0 && len(names[0].args) == 0 {
 		return nil
 	}
+	where, args, _ := q.sql()
 	order, oargs := formOrder(r)
 
 	db, err := OpenItemDB()
@@ -239,7 +234,9 @@ func parseForm(r *http.Request) []string {
 			all = append(all, "name "+m.op+" ?")
 			allArgs = append(allArgs, arg)
 		}
-		all = append(all, tests...)
+		if where != "" {
+			all = append(all, where)
+		}
 		allArgs = append(allArgs, args...)
 		query := "SELECT " + length + " FROM eq WHERE " +
 			strings.Join(all, " AND ")
@@ -303,8 +300,8 @@ func formOrder(r *http.Request) (string, []interface{}) {
 	switch by {
 	case "attrib1", "attrib2":
 		order, ok = "name", true
-		if s, found := findStat(formValue(r, by)); found {
-			order = s.sql()
+		if t, found := formThing(formValue(r, by), "stat"); found {
+			order = t.sql
 		}
 	case "worn":
 		order, args = wornOrder()

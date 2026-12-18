@@ -132,9 +132,9 @@ func (s stat) sql() string {
 // and long stats show both, as AC:3 Armor:-1. It's NULL for an item with
 // neither, as a column is for an item without its stat, so ac < 5 doesn't
 // list every item without AC. The CAST gives it the INTEGER affinity the
-// columns have, without which the form's values, which come as text, would
-// compare as text: SQLite puts every number before any text, so ac > '5'
-// would find nothing.
+// columns have, without which a value that comes as text would compare as
+// text: SQLite puts every number before any text, so ac > '5' would find
+// nothing.
 const acSQL = "CAST(coalesce([ac] - [armor], [ac], -[armor]) AS INTEGER)"
 
 var stats = []stat{
@@ -373,21 +373,6 @@ func typeName(t string) string {
 		words[n] = strings.ToUpper(w[:1]) + w[1:]
 	}
 	return strings.Join(words, " ")
-}
-
-// findStat finds a stat by the name the form posts. armor finds ac: the form
-// listed the Armor affect apart until ac took it in, and links made then, or
-// a copy of the old form still in a browser's cache, can still send it.
-func findStat(abbr string) (stat, bool) {
-	if strings.EqualFold(abbr, "armor") {
-		abbr = "ac"
-	}
-	for _, s := range stats {
-		if strings.EqualFold(s.abbr, abbr) {
-			return s, true
-		}
-	}
-	return stat{}, false
 }
 
 func findSlot(abbr string) (slot, bool) {

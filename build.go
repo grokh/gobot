@@ -45,37 +45,63 @@ const (
 
 // buildSlot is a slot of the designer's character, in the order the game's
 // equipment list shows them: key names it in links, label is how the list
-// shows it, and slot is the entry in slots whose worn tokens fit it.
-type buildSlot struct{ key, label, slot string }
+// shows it, and slot is the entry in slots whose worn tokens fit it. What is
+// true of one slot alone is on its row here. handSlots and covers name slots
+// by key from outside, because their order is the order a fill tries things
+// in: Test_SlotKeys checks that every key they name is a slot's.
+type buildSlot struct {
+	key, label, slot string
+	// first, on the slot for a second weapon or held item, is the key of
+	// the slot for the first, and firstName what the page calls that one. A
+	// second takes no item that takes both hands: that can only be the
+	// first.
+	first, firstName string
+	// dual: an item here takes the dual wield skill (dualWielders)
+	dual bool
+	// body says which races have the slot to wear an item on
+	body slotBody
+}
+
+// slotBody says which races have a slot: all of them, tailRace alone, or
+// all but tailRace.
+type slotBody int
+
+const (
+	anyBody slotBody = iota
+	tailOnly
+	noTail
+)
 
 var buildSlots = []buildSlot{
-	{"badge", "worn as a badge", "badge"},
-	{"head", "worn on head", "head"},
-	{"eyes", "worn on eyes", "eyes"},
-	{"ear1", "worn in ear", "ear"},
-	{"ear2", "worn in ear", "ear"},
-	{"face", "worn on face", "face"},
-	{"neck1", "worn around neck", "neck"},
-	{"neck2", "worn around neck", "neck"},
-	{"body", "worn on body", "on_body"},
-	{"about", "worn about body", "about"},
-	{"quiver", "worn as quiver", "quiver"},
-	{"bag", "component bag", "component"},
-	{"waist", "worn about waist", "waist"},
-	{"arms", "worn on arms", "arms"},
-	{"shield", "held as shield", "shield"},
-	{"wrist1", "worn around wrist", "wrist"},
-	{"wrist2", "worn around wrist", "wrist"},
-	{"hands", "worn on hands", "hands"},
-	{"finger1", "worn on finger", "finger"},
-	{"finger2", "worn on finger", "finger"},
-	{"primary", "primary weapon", "wield"},
-	{"secondary", "secondary weapon", "wield"},
-	{"held", "held", "held"},
-	{"held2", "held", "held"},
-	{"legs", "worn on legs", "legs"},
-	{"feet", "worn on feet", "feet"},
-	{"tail", "worn on tail", "tail"},
+	{key: "badge", label: "worn as a badge", slot: "badge"},
+	{key: "head", label: "worn on head", slot: "head"},
+	{key: "eyes", label: "worn on eyes", slot: "eyes"},
+	{key: "ear1", label: "worn in ear", slot: "ear", body: noTail},
+	{key: "ear2", label: "worn in ear", slot: "ear", body: noTail},
+	{key: "face", label: "worn on face", slot: "face"},
+	{key: "neck1", label: "worn around neck", slot: "neck"},
+	{key: "neck2", label: "worn around neck", slot: "neck"},
+	{key: "body", label: "worn on body", slot: "on_body"},
+	{key: "about", label: "worn about body", slot: "about"},
+	{key: "quiver", label: "worn as quiver", slot: "quiver"},
+	{key: "bag", label: "component bag", slot: "component"},
+	{key: "waist", label: "worn about waist", slot: "waist"},
+	{key: "arms", label: "worn on arms", slot: "arms"},
+	{key: "shield", label: "held as shield", slot: "shield"},
+	{key: "wrist1", label: "worn around wrist", slot: "wrist"},
+	{key: "wrist2", label: "worn around wrist", slot: "wrist"},
+	{key: "hands", label: "worn on hands", slot: "hands"},
+	{key: "finger1", label: "worn on finger", slot: "finger"},
+	{key: "finger2", label: "worn on finger", slot: "finger"},
+	{key: "primary", label: "primary weapon", slot: "wield"},
+	{key: "secondary", label: "secondary weapon", slot: "wield",
+		first: "primary", firstName: "primary weapon", dual: true},
+	{key: "held", label: "held", slot: "held"},
+	{key: "held2", label: "held", slot: "held",
+		first: "held", firstName: "first held item"},
+	{key: "legs", label: "worn on legs", slot: "legs", body: noTail},
+	{key: "feet", label: "worn on feet", slot: "feet", body: noTail},
+	{key: "tail", label: "worn on tail", slot: "tail", body: tailOnly},
 }
 
 // equipLabels are the equipment list's names for a weapon or held item that
@@ -88,23 +114,15 @@ var equipLabels = map[string][]string{
 	"held in both hands": {"held", "primary weapon"},
 }
 
-// handSlots are the slots that take a hand. A character has two, and an item
-// that takes both hands counts twice. Players hold two items at once, as
-// their equipment lists show: two <held> lines, a slot for each.
+// handSlots are the slots that take a hand, in the order a fill tries them
+// (fillHands). A character has two hands, and an item that takes both counts
+// twice. Players hold two items at once, as their equipment lists show: two
+// <held> lines, a slot for each.
 var handSlots = []string{"primary", "secondary", "held", "held2", "shield"}
-
-// seconds are the hand slots for a second weapon or held item, by key, each
-// with the key of the slot for the first and what the page calls it. A
-// second takes no item that takes both hands: that can only be the first.
-var seconds = map[string]struct{ first, what string }{
-	"secondary": {"primary", "primary weapon"},
-	"held2":     {"held", "first held item"},
-}
 
 // second reports whether the slot is for a second weapon or held item.
 func (s buildSlot) second() bool {
-	_, ok := seconds[s.key]
-	return ok
+	return s.first != ""
 }
 
 // covers are the slots an item covers besides its own: a whole-body item on
@@ -480,9 +498,6 @@ var buildClasses = []buildClass{
 var dualWielders = []string{"Bard", "Battlechanter", "Hexblade", "Ranger",
 	"Rogue", "Warrior"}
 
-// dualSlot is the key of the slot that takes the dual wield skill.
-const dualSlot = "secondary"
-
 // buildRace is a race the designer checks items against: its side of the
 // racewar, and the item flags that bar it. Half-orcs are on neither side,
 // and the builder docs say they can use either side's items, but not an
@@ -535,18 +550,22 @@ var (
 // equipment players' logs list wear none of them.
 const tailRace = "Yuan-Ti"
 
-// tailRaceBare are the slots tailRace has nothing to wear an item on.
-var tailRaceBare = []string{"ear1", "ear2", "legs", "feet"}
-
 // bareSlots are the slots a character of race has nothing to wear an item
-// on, by key: a yuan-ti's tailRaceBare, and for any other race the tail. A
-// race left blank has the body every other race has, by the owner's choice,
-// though the designer warns of neither (see wears).
+// on, by key: for a yuan-ti those no tailed body has, and for any other race
+// the tail. A race left blank has the body every other race has, by the
+// owner's choice, though the designer warns of neither (see wears).
 func bareSlots(race string) []string {
+	lacks := tailOnly
 	if race == tailRace {
-		return tailRaceBare
+		lacks = noTail
 	}
-	return []string{"tail"}
+	var bare []string
+	for _, s := range buildSlots {
+		if s.body == lacks {
+			bare = append(bare, s.key)
+		}
+	}
+	return bare
 }
 
 // coversBare reports whether a whole item worn in the slot with key would
@@ -576,7 +595,7 @@ func (c buildChar) wears(s buildSlot, it *buildItem) bool {
 // far as its class is chosen: a secondary weapon takes the dual wield skill
 // (dualWielders). A fill asks more of a class left blank (see twoWeapons).
 func (c buildChar) trained(s buildSlot) bool {
-	return s.key != dualSlot || c.class == "" || hasWord(dualWielders, c.class)
+	return !s.dual || c.class == "" || hasWord(dualWielders, c.class)
 }
 
 // noPlayer are the flags Kegor gives items no player can use.
@@ -1052,9 +1071,9 @@ func (b build) eval(f *finder, set buildSet) (setEval, error) {
 		e.items[n] = it
 		switch {
 		case s.fits(it):
-		case s.second() && buildSlots[slotIndex(seconds[s.key].first)].fits(it):
+		case s.second() && buildSlots[slotIndex(s.first)].fits(it):
 			warn(n, "It takes both hands, so it can only be the "+
-				seconds[s.key].what+".")
+				s.firstName+".")
 		case len(it.worn) == 0 || it.wornAs("NOBITS"):
 			warn(n, "TorilEQ lists it as not worn at all.")
 		default:
@@ -1069,7 +1088,7 @@ func (b build) eval(f *finder, set buildSet) (setEval, error) {
 		}
 		switch bare := bareSlots(b.char.race); {
 		case b.char.wears(s, it):
-		case s.key == "tail":
+		case s.body == tailOnly:
 			warn(n, "Only yuan-ti have a tail.")
 		case hasWord(bare, s.key):
 			warn(n, "Yuan-ti can't wear anything here.")
@@ -1127,6 +1146,15 @@ func (b build) eval(f *finder, set buildSet) (setEval, error) {
 // neither better nor worse.
 var statDirs = map[string]int{"svsp": -1, "svbr": -1, "svpar": -1,
 	"svpet": -1, "svrod": -1, "age": 0, "wt": 0, "ht": 0, "karma": 0}
+
+// statDir is which way the total of the stat with abbr is better: 1 for
+// more, as most are, -1 for less, and 0 for neither.
+func statDir(abbr string) int {
+	if dir, ok := statDirs[abbr]; ok {
+		return dir
+	}
+	return 1
+}
 
 // badEffects are effects an item is worse for giving.
 var badEffects = map[string]bool{"BLINDNESS": true, "SLOW": true}
@@ -1198,12 +1226,10 @@ func totalRows(evals []setEval) []TotalRow {
 
 	num("Items", "", 0, func(e setEval) int { return e.count })
 	for _, s := range stats {
-		dir, ok := statDirs[s.abbr]
-		if !ok {
-			dir = 1
-		}
 		abbr := s.abbr
-		num(s.display, "", dir, func(e setEval) int { return e.vals[abbr] })
+		num(s.display, "", statDir(abbr), func(e setEval) int {
+			return e.vals[abbr]
+		})
 	}
 	for _, r := range resists {
 		key := "r:" + r.abbr

@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 env:
-  # The server's versions: keep these in step with the list at the end of
-  # the README.
+  # The server's versions, which the list at the end of the README gives
+  # too. Test_ReadmeVersions fails when the two differ.
   GO_VERSION: '1.27.x'
   # tintin++ 2.02.61, by the commit its tag points to, so a moved tag can't
   # change what gets built

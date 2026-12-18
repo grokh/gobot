@@ -160,7 +160,7 @@ func Test_Clist(t *testing.T) {
 				"WHERE account_name = ?", c.player, c.acct)
 			chkErr(t, err)
 		}
-		chk(t, "Name("+c.oper+")", []string{c.good}, []string{Name(c.oper)})
+		chk(t, "Name("+c.oper+")", []string{c.good}, Name(c.oper))
 	}
 
 	// through a tell, as Katumi sends it

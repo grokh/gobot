@@ -313,4 +313,18 @@ func testGuesses(t *testing.T) {
 	chk(t, "FindItem(infernal stileto)",
 		[]string{"404 item not found: infernal stileto"},
 		FindItem("infernal stileto", "short_stats"))
+
+	// a guessed name is TorilDB.db's text, so it comes back tintin-safe, the
+	// @ included, which would make a tell of the rest of it
+	db, err := sql.Open("sqlite3", itemDBFile)
+	chkErr(t, err)
+	defer db.Close()
+	insertRows(t, db, "mobs", []dbRow{{"name": "a gargoyle of @doom; {x}",
+		"zone": "Waterdeep", "short_stats": "a gargoyle", "long_stats": ""}})
+	chk(t, "ReplyTo(Yog, mstat gargoyle of dom)", []string{
+		"t Yog 404 mob not found: gargoyle of dom\n",
+		"t Yog Did you mean a gargoyle of doom, (x)?\n"},
+		ReplyTo("Yog", "mstat gargoyle of dom"))
+	_, err = db.Exec("DELETE FROM mobs WHERE name LIKE 'a gargoyle of %'")
+	chkErr(t, err)
 }

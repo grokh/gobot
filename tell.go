@@ -274,196 +274,65 @@ func endsInNumber(oper string) bool {
 	return oper != "" && oper[len(oper)-1] >= '0' && oper[len(oper)-1] <= '9'
 }
 
+// Help is help's reply for the command named in oper: the help on its entry
+// in tellCommands. The word is read as a tell's first word is, so hidden?
+// gets hidden's. ? is no command of its own (ReplyTo answers it as help
+// alone), so its help is written here.
 func Help(oper string) []string {
 	oper = strings.ToLower(oper)
-	var txt []string
-	switch oper {
-	case "?":
-		txt = append(txt, "Syntax: tell katumi ? -- "+
-			"Katumi provides a full listing of valid commands.")
-	case "help":
-		txt = append(txt, "Syntax: tell katumi help <cmd> -- "+
-			"Example: tell katumi help stat -- "+
-			"Katumi explains the command named. "+
-			"For a list of every command: tell katumi ?")
-	case "hidden", "hidden?":
-		txt = append(txt, "Syntax: tell katumi hidden -- "+
-			"Katumi sends a tell in reply "+
-			"if she can see you. If you receive no reply, you are hidden. "+
-			"Katumi has permanent detect invis to ensure that won't cause "+
-			"issues.")
-	case "who":
-		txt = append(txt, "Syntax: tell katumi who <acct/char> -- "+
-			"Example: tell katumi who rynshana -- "+
-			"Katumi provides the account name along with a list of every "+
-			"known alt of the named character as a reply. Also works with "+
-			"account names.")
-	case "char":
-		txt = append(txt, "Syntax: tell katumi char <char> -- "+
-			"Example: tell katumi char rynshana -- "+
-			"Katumi provides the account name along with full information "+
-			"on the named character as a reply, "+
-			"to include level, class, race, and date/time last seen.")
-	case "find":
-		txt = append(txt, "Syntax: tell katumi find <acct/char> -- "+
-			"Example: tell katumi find rynshana -- "+
-			"Katumi provides the account name along with the last known "+
-			"sighting of any of that character's alts. "+
-			"If they have an alt online, "+
-			"the time will measure in seconds. "+
-			"Also works with account names.")
-	case "clist":
-		txt = append(txt, "Syntax: tell katumi clist <acct/char> "+
-			"[class] [level] -- "+
-			"Example: tell katumi clist rynshana -- "+
-			"Katumi provides a full "+
-			"listing of every known alt belonging to <char>, including race, "+
-			"class, level, and date/time last seen, matching the format of "+
-			"the 'char' command. Also works with account names.")
-		txt = append(txt, "Katumi lists only the alts of a class, a level, "+
-			"or both, given after the name in either order -- "+
-			"Example: tell katumi clist rynshana cleric 50 -- "+
-			"The class can be its who list abbreviation (cle) or the start "+
-			"of its name (necro), and the level a range (40-50) or a lowest "+
-			"(45+).")
-	case "class":
-		txt = append(txt, "Syntax: tell katumi class <class> -- "+
-			"Example: tell katumi class cleric -- "+
-			"Katumi lists the accounts online now with a level 50 alt of "+
-			"that class: who each player is online as, so you know whom to "+
-			"ask to fill a group slot, then those alts. Only alts of your "+
-			"side of the racewar are listed (half-orcs count for both), and "+
-			"none of your own. The class can be its who list abbreviation "+
-			"(cle) or the start of its name (necro).")
-	case "name":
-		txt = append(txt, "Syntax: tell katumi name <acct/char> -- "+
-			"Example: tell katumi name rynshana -- "+
-			"Katumi provides the real name the account's player shared "+
-			"with 'addname', if they've shared one. Also works with "+
-			"account names.")
-	case "addname":
-		txt = append(txt, "Syntax: tell katumi addname <name> -- "+
-			"Example: tell katumi addname Pat -- "+
-			"Katumi records <name> as the real name for your account, "+
-			"which anyone can then see with 'name'. Use addname again "+
-			"to change it.")
-	case "delalt":
-		txt = append(txt, "Syntax: tell katumi delalt <char> -- "+
-			"Example: tell katumi delalt rynshana -- "+
-			"Katumi no longer "+
-			"provides information on the alt, removing it from 'clist', "+
-			"'who', and 'find' commands. Only works for characters "+
-			"attached to the same account requesting the removal.")
-	case "addalt":
-		txt = append(txt, "Syntax: tell katumi addalt <char> -- "+
-			"Example: tell katumi addalt rynshana -- "+
-			"Katumi begins "+
-			"providing information on the named alt, who had previously "+
-			"been removed with 'delalt', adding the character back to "+
-			"'clist', 'who', and 'find' commands. Only works for chars "+
-			"attached to the same account.")
-	case "lr":
-		txt = append(txt, "Syntax: tell katumi lr -- "+
-			"Katumi provides a list of load "+
-			"reports for the current boot. This could be rares or quests "+
-			"other players have found or completed. Use the 'lrdel' command "+
-			"to remove bad or out of date reports.")
-		txt = append(txt, "Syntax: tell katumi lr <report> -- "+
-			"Example: tell katumi lr timestop gnome at ako village -- "+
-			"Katumi adds <report> "+
-			"to the list of load reports for the current boot. If you find "+
-			"a rare, global load, or complete a quest or the like, report "+
-			"it along with a location so other players will know!")
-	case "lrdel":
-		txt = append(txt, "Syntax: tell katumi lrdel <num> -- "+
-			"Example: tell katumi lrdel 3 -- "+
-			"Katumi removes the "+
-			"numbered item from the load reports, if a quest is completed "+
-			"or a rare killed, or a report found to be inaccurate. Please "+
-			"do not abuse this command - this service helps everyone.")
-	case "stat":
-		txt = append(txt, "Syntax: tell katumi stat <item> -- "+
-			"Example: tell katumi stat isha cloak -- "+
-			"Katumi provides stat info for the item named, then for the "+
-			"items that share its name, up to 10, as Kegor numbers them: "+
-			"a longsword 1, 2 and 3. Add the number for one alone: stat "+
-			"longsword 2. "+
-			"Use 'astat' for the long form, with keywords and flags. "+
-			"The name search is fairly forgiving. Stats come from "+
-			"Kegor's TorilDB, updated daily. Mwrite new stats to Kegor.")
-	case "astat":
-		txt = append(txt, "Syntax: tell katumi astat <item> -- "+
-			"Example: tell katumi astat destruction sword -- "+
-			"Katumi provides full "+
-			"stat information for the item named, then the mobs known to "+
-			"carry it, up to 5. Items that share its name follow, as with "+
-			"stat. Use 'stat' for short "+
-			"text. The name search is fairly forgiving.")
-	case "mstat":
-		txt = append(txt, "Syntax: tell katumi mstat <mob> -- "+
-			"Example: tell katumi mstat pit fiend -- "+
-			"Katumi provides stat info for the mob named: level, race, size, "+
-			"zone and flags, then the eq it's known to carry and the items "+
-			"its quest uses. Mobs that share a name, like the bartender in "+
-			"many zones, are listed together, up to 10. The name search is "+
-			"fairly forgiving. Stats come from Kegor's TorilDB, updated "+
-			"daily.")
-	case "fstat":
-		txt = append(txt, "Syntax: tell katumi fstat <field>[, <field>...] -- "+
-			"Example: tell katumi fstat maxagi > 0, resist fire, slot ear -- "+
-			"Lists up to 10 items matching every field, the most of the "+
-			"first stat first (the least, for < and <=), then a TorilEQ "+
-			"link to the rest. Separate fields "+
-			"with commas. A field is <stat> <op> <num>, where "+
-			"<op> is > < = >= <= != or gt lt eq ge le ne, or one of: "+
-			"resist <resist> (above 0, or compared like a stat: resist fire "+
-			"< 0), slot <slot>, effect <effect>, flag <flag>, usable <who> "+
-			"(leaves out items flagged against them), type <type>, "+
-			"weapon <weapon type>, zone <zone>. A stat, resist, slot, "+
-			"effect or flag can be named alone: fstat maxagi, ear lists the "+
-			"ear items with any max agility, the most first. Stats go by "+
-			"their full names too (max strength). ac is the AC that stat "+
-			"shows, any Armor affect included, and armor means the same. "+
-			"Type, weapon and zone take Kegor's names: type worn, weapon "+
-			"short sword, zone jotunheim.")
+	if oper == "?" {
+		return []string{"Syntax: tell katumi ? -- " +
+			"Katumi provides a full listing of valid commands."}
+	}
+	if c, ok := findCommand(oper); ok {
+		return c.help
+	}
+	txt := []string{NotFound("help file", oper)}
+	if guess := guessCommand(oper); guess != "" {
+		txt = append(txt, "Did you mean 'tell katumi help "+guess+"'?")
+	}
+	return txt
+}
+
+// upTo is how a help file gives a limit, from the constant the command
+// counts with, so the two can't come to differ.
+func upTo(limit int) string {
+	return "up to " + strconv.Itoa(limit)
+}
+
+// fstatHelp is help fstat: how a search is written, then a list of each kind
+// of thing a field can name, taken from fstatThings, so the help can't fall
+// behind what fstat accepts.
+func fstatHelp() []string {
+	txt := []string{"Syntax: tell katumi fstat <field>[, <field>...] -- " +
+		"Example: tell katumi fstat maxagi > 0, resist fire, slot ear -- " +
+		"Lists " + upTo(fstatLimit) + " items matching every field, the " +
+		"most of the " +
+		"first stat first (the least, for < and <=), then a TorilEQ " +
+		"link to the rest. Separate fields " +
+		"with commas. A field is <stat> <op> <num>, where " +
+		"<op> is > < = >= <= != or gt lt eq ge le ne, or one of: " +
+		"resist <resist> (above 0, or compared like a stat: resist fire " +
+		"< 0), slot <slot>, effect <effect>, flag <flag>, usable <who> " +
+		"(leaves out items flagged against them), type <type>, " +
+		"weapon <weapon type>, zone <zone>. A stat, resist, slot, " +
+		"effect or flag can be named alone: fstat maxagi, ear lists the " +
+		"ear items with any max agility, the most first. Stats go by " +
+		"their full names too (max strength). ac is the AC that stat " +
+		"shows, any Armor affect included, and armor means the same. " +
+		"Type, weapon and zone take Kegor's names: type worn, weapon " +
+		"short sword, zone jotunheim."}
+	for _, list := range []struct{ title, kind string }{
+		{"Stats", "stat"}, {"Resists", "resist"}, {"Slots", "slot"},
+		{"Effects", "effect"}, {"Flags", "flag"}, {"Usable", "usable"},
+	} {
 		var names []string
-		for _, s := range stats {
-			names = append(names, s.abbr)
+		for _, t := range fstatThings {
+			if t.kind == list.kind {
+				names = append(names, t.name)
+			}
 		}
-		txt = append(txt, "Stats: "+fstatList(names))
-		names = nil
-		for _, r := range resists {
-			names = append(names, r.abbr)
-		}
-		txt = append(txt, "Resists: "+fstatList(names))
-		names = nil
-		for _, s := range slots {
-			names = append(names, s.abbr)
-		}
-		txt = append(txt, "Slots: "+fstatList(names))
-		names = nil
-		for _, e := range effects {
-			names = append(names, e.abbr)
-		}
-		txt = append(txt, "Effects: "+fstatList(names))
-		names = nil
-		for _, f := range flags {
-			names = append(names, f.abbr)
-		}
-		for _, s := range supps {
-			names = append(names, s.abbr)
-		}
-		txt = append(txt, "Flags: "+fstatList(names))
-		names = nil
-		for _, u := range usableBy {
-			names = append(names, strings.TrimPrefix(u.abbr, "!"))
-		}
-		txt = append(txt, "Usable: "+fstatList(names))
-	default:
-		txt = append(txt, NotFound("help file", oper))
-		if guess := guessCommand(oper); guess != "" {
-			txt = append(txt, "Did you mean 'tell katumi help "+guess+"'?")
-		}
+		txt = append(txt, list.title+": "+fstatList(names))
 	}
 	return txt
 }
@@ -1111,30 +980,43 @@ func LRDel(oper string) string {
 var BadSyntax string = "Invalid syntax. For valid syntax: tell katumi ?, " +
 	"tell katumi help <cmd>"
 
-// menu is the reply to ? and to help alone: a line for each kind of command
-// Katumi takes. testHelp checks that it names each one in tellCommands.
-var menu = []string{"I am a Helper Bot (Beta). Each command I accept " +
-	"has further help files available at: tell katumi help <cmd>",
-	"Find items: Acronymed stats: stat <item name>, " +
-		"Stats fully spelled out: astat <item name>, " +
-		"Find items by attributes, slots, etc.: (for proper usage, " +
-		"tell katumi help fstat)",
-	"Find mobs: Stats and the eq they carry: mstat <mob name>",
-	"Find people: Acct and char info: who <char/acct>, " +
-		"clist <char/acct> [class] [level], char <char>, " +
-		"Show last online alt: " +
-		"find <char/acct>, Find level 50 alts of a class among people " +
-		"online: class <class>, RL names: name <char/acct>, " +
-		"addname <name>, Control your listing: delalt <char>, " +
-		"addalt <char>",
-	"Misc: This message: ?, More info on each command: help <cmd>, " +
-		"Find out if you're hidden: hidden, Load reports for rares or " +
-		"global mobs: lr, lr <report>, lrdel <num>",
+// The lines of the ? menu after the first, by the words each begins with. A
+// command's group says which line it is on.
+const (
+	itemCmds   = "Find items"
+	mobCmds    = "Find mobs"
+	peopleCmds = "Find people"
+	miscCmds   = "Misc"
+)
+
+// menu is the reply to ? and to help alone: an opening line, then a line for
+// each group of commands, in the order tellCommands first names the groups,
+// saying of each command what its entry there has as menu.
+func menu() []string {
+	lines := []string{"I am a Helper Bot (Beta). Each command I accept " +
+		"has further help files available at: tell katumi help <cmd>"}
+	at := make(map[string]int) // the line each group is on
+	for _, c := range tellCommands() {
+		n, ok := at[c.group]
+		if !ok {
+			at[c.group] = len(lines)
+			lines = append(lines, c.group+": "+c.menu)
+			continue
+		}
+		lines[n] += ", " + c.menu
+	}
+	return lines
 }
 
-// tellCommand is a command Katumi takes in a tell.
+// tellCommand is a command Katumi takes in a tell, with all that is said
+// about it: a new command is one entry in tellCommands and nothing else.
 type tellCommand struct {
 	name string
+	// group is the line of the ? menu the command is on (itemCmds and the
+	// rest), and menu what that line says of it
+	group, menu string
+	// help is help's reply for the command, a tell or more to each string
+	help []string
 	// bare: it answers with nothing after it, as lr and help do. Sent
 	// alone, any other command gets its help pointed out (see badCommand).
 	bare bool
@@ -1149,57 +1031,193 @@ type tellCommand struct {
 	hint func(oper string) string
 }
 
-// tellCommands are the commands ReplyTo takes, and guessCommand picks from,
-// in this order: of two commands as close to a typo, the first wins. help
-// explains each one, as testHelp checks. ? is help with nothing after it.
+// tellCommands are the commands ReplyTo takes, guessCommand picks from, help
+// explains and the ? menu lists, in this order: of two commands as close to
+// a typo, the first wins, and the menu names them as they come here. ? is
+// help with nothing after it.
 func tellCommands() []tellCommand {
 	return []tellCommand{
-		{name: "stat", reply: func(_, oper string) []string {
-			return Stat(oper)
-		}},
-		{name: "astat", reply: func(_, oper string) []string {
-			return Astat(oper)
-		}},
-		{name: "fstat", reply: func(_, oper string) []string {
-			return Fstat(oper)
-		}},
-		{name: "mstat", reply: func(_, oper string) []string {
-			return FindMob(oper)
-		}},
-		{name: "who", reply: func(_, oper string) []string {
-			return Who(oper)
-		}},
-		{name: "clist", reply: func(_, oper string) []string {
-			return Clist(oper)
-		}, hint: func(oper string) string {
-			if len(strings.Fields(oper)) > 1 {
-				return ""
-			}
-			return "To list fewer, add a class or level: clist " + oper +
-				" cleric 50"
-		}},
-		{name: "char", reply: func(_, oper string) []string {
-			return CharInfo(oper)
-		}},
-		{name: "find", reply: func(_, oper string) []string {
-			return Find(oper)
-		}},
-		{name: "class", reply: func(char, oper string) []string {
-			return FindClass(oper, char)
-		}},
-		{name: "name", reply: func(_, oper string) []string {
-			return Name(oper)
-		}},
-		{name: "addname", reply: func(char, oper string) []string {
-			return []string{AddName(oper, char)}
-		}},
-		{name: "delalt", reply: func(char, oper string) []string {
-			return []string{DelAlt(oper, char)}
-		}},
-		{name: "addalt", reply: func(char, oper string) []string {
-			return []string{AddAlt(oper, char)}
-		}},
-		{name: "hidden", bare: true, prefix: true,
+		{name: "stat", group: itemCmds,
+			menu: "Acronymed stats: stat <item name>",
+			help: []string{"Syntax: tell katumi stat <item> -- " +
+				"Example: tell katumi stat isha cloak -- " +
+				"Katumi provides stat info for the item named, then for the " +
+				"items that share its name, " + upTo(itemLimit) +
+				", as Kegor numbers them: " +
+				"a longsword 1, 2 and 3. Add the number for one alone: stat " +
+				"longsword 2. " +
+				"Use 'astat' for the long form, with keywords and flags. " +
+				"The name search is fairly forgiving. Stats come from " +
+				"Kegor's TorilDB, updated daily. Mwrite new stats to Kegor."},
+			reply: func(_, oper string) []string {
+				return Stat(oper)
+			}},
+		{name: "astat", group: itemCmds,
+			menu: "Stats fully spelled out: astat <item name>",
+			help: []string{"Syntax: tell katumi astat <item> -- " +
+				"Example: tell katumi astat destruction sword -- " +
+				"Katumi provides full " +
+				"stat information for the item named, then the mobs known to " +
+				"carry it, " + upTo(loadsOnLimit) +
+				". Items that share its name follow, as with " +
+				"stat. Use 'stat' for short " +
+				"text. The name search is fairly forgiving."},
+			reply: func(_, oper string) []string {
+				return Astat(oper)
+			}},
+		{name: "fstat", group: itemCmds,
+			menu: "Find items by attributes, slots, etc.: (for proper " +
+				"usage, tell katumi help fstat)",
+			help: fstatHelp(),
+			reply: func(_, oper string) []string {
+				return Fstat(oper)
+			}},
+		{name: "mstat", group: mobCmds,
+			menu: "Stats and the eq they carry: mstat <mob name>",
+			help: []string{"Syntax: tell katumi mstat <mob> -- " +
+				"Example: tell katumi mstat pit fiend -- " +
+				"Katumi provides stat info for the mob named: level, race, " +
+				"size, " +
+				"zone and flags, then the eq it's known to carry and the items " +
+				"its quest uses. Mobs that share a name, like the bartender in " +
+				"many zones, are listed together, " + upTo(mobLimit) +
+				". The name search is " +
+				"fairly forgiving. Stats come from Kegor's TorilDB, updated " +
+				"daily."},
+			reply: func(_, oper string) []string {
+				return FindMob(oper)
+			}},
+		{name: "who", group: peopleCmds,
+			menu: "Acct and char info: who <char/acct>",
+			help: []string{"Syntax: tell katumi who <acct/char> -- " +
+				"Example: tell katumi who rynshana -- " +
+				"Katumi provides the account name along with a list of every " +
+				"known alt of the named character as a reply. Also works with " +
+				"account names."},
+			reply: func(_, oper string) []string {
+				return Who(oper)
+			}},
+		{name: "clist", group: peopleCmds,
+			menu: "clist <char/acct> [class] [level]",
+			help: []string{"Syntax: tell katumi clist <acct/char> " +
+				"[class] [level] -- " +
+				"Example: tell katumi clist rynshana -- " +
+				"Katumi provides a full " +
+				"listing of every known alt belonging to <char>, including " +
+				"race, " +
+				"class, level, and date/time last seen, matching the format of " +
+				"the 'char' command. Also works with account names.",
+				"Katumi lists only the alts of a class, a level, " +
+					"or both, given after the name in either order -- " +
+					"Example: tell katumi clist rynshana cleric 50 -- " +
+					"The class can be its who list abbreviation (cle) or the " +
+					"start " +
+					"of its name (necro), and the level a range (40-50) or a " +
+					"lowest " +
+					"(45+)."},
+			reply: func(_, oper string) []string {
+				return Clist(oper)
+			}, hint: func(oper string) string {
+				if len(strings.Fields(oper)) > 1 {
+					return ""
+				}
+				return "To list fewer, add a class or level: clist " + oper +
+					" cleric 50"
+			}},
+		{name: "char", group: peopleCmds, menu: "char <char>",
+			help: []string{"Syntax: tell katumi char <char> -- " +
+				"Example: tell katumi char rynshana -- " +
+				"Katumi provides the account name along with full information " +
+				"on the named character as a reply, " +
+				"to include level, class, race, and date/time last seen."},
+			reply: func(_, oper string) []string {
+				return CharInfo(oper)
+			}},
+		{name: "find", group: peopleCmds,
+			menu: "Show last online alt: find <char/acct>",
+			help: []string{"Syntax: tell katumi find <acct/char> -- " +
+				"Example: tell katumi find rynshana -- " +
+				"Katumi provides the account name along with the last known " +
+				"sighting of any of that character's alts. " +
+				"If they have an alt online, " +
+				"the time will measure in seconds. " +
+				"Also works with account names."},
+			reply: func(_, oper string) []string {
+				return Find(oper)
+			}},
+		{name: "class", group: peopleCmds,
+			menu: "Find level 50 alts of a class among people online: " +
+				"class <class>",
+			help: []string{"Syntax: tell katumi class <class> -- " +
+				"Example: tell katumi class cleric -- " +
+				"Katumi lists the accounts online now with a level 50 alt of " +
+				"that class: who each player is online as, so you know whom to " +
+				"ask to fill a group slot, then those alts. Only alts of your " +
+				"side of the racewar are listed (half-orcs count for both), and " +
+				"none of your own. The class can be its who list abbreviation " +
+				"(cle) or the start of its name (necro)."},
+			reply: func(char, oper string) []string {
+				return FindClass(oper, char)
+			}},
+		{name: "name", group: peopleCmds, menu: "RL names: name <char/acct>",
+			help: []string{"Syntax: tell katumi name <acct/char> -- " +
+				"Example: tell katumi name rynshana -- " +
+				"Katumi provides the real name the account's player shared " +
+				"with 'addname', if they've shared one. Also works with " +
+				"account names."},
+			reply: func(_, oper string) []string {
+				return Name(oper)
+			}},
+		{name: "addname", group: peopleCmds, menu: "addname <name>",
+			help: []string{"Syntax: tell katumi addname <name> -- " +
+				"Example: tell katumi addname Pat -- " +
+				"Katumi records <name> as the real name for your account, " +
+				"which anyone can then see with 'name'. Use addname again " +
+				"to change it."},
+			reply: func(char, oper string) []string {
+				return []string{AddName(oper, char)}
+			}},
+		{name: "delalt", group: peopleCmds,
+			menu: "Control your listing: delalt <char>",
+			help: []string{"Syntax: tell katumi delalt <char> -- " +
+				"Example: tell katumi delalt rynshana -- " +
+				"Katumi no longer " +
+				"provides information on the alt, removing it from 'clist', " +
+				"'who', and 'find' commands. Only works for characters " +
+				"attached to the same account requesting the removal."},
+			reply: func(char, oper string) []string {
+				return []string{DelAlt(oper, char)}
+			}},
+		{name: "addalt", group: peopleCmds, menu: "addalt <char>",
+			help: []string{"Syntax: tell katumi addalt <char> -- " +
+				"Example: tell katumi addalt rynshana -- " +
+				"Katumi begins " +
+				"providing information on the named alt, who had previously " +
+				"been removed with 'delalt', adding the character back to " +
+				"'clist', 'who', and 'find' commands. Only works for chars " +
+				"attached to the same account."},
+			reply: func(char, oper string) []string {
+				return []string{AddAlt(oper, char)}
+			}},
+		{name: "help", group: miscCmds, bare: true,
+			menu: "This message: ?, More info on each command: help <cmd>",
+			help: []string{"Syntax: tell katumi help <cmd> -- " +
+				"Example: tell katumi help stat -- " +
+				"Katumi explains the command named. " +
+				"For a list of every command: tell katumi ?"},
+			reply: func(_, oper string) []string {
+				if oper == "" {
+					return menu()
+				}
+				return Help(oper)
+			}},
+		{name: "hidden", group: miscCmds, bare: true, prefix: true,
+			menu: "Find out if you're hidden: hidden",
+			help: []string{"Syntax: tell katumi hidden -- " +
+				"Katumi sends a tell in reply " +
+				"if she can see you. If you receive no reply, you are hidden. " +
+				"Katumi has permanent detect invis to ensure that won't cause " +
+				"issues."},
 			reply: func(char, _ string) []string {
 				// a char Katumi can't see tells her as Someone, and no
 				// reply is how they know they're hidden
@@ -1208,18 +1226,34 @@ func tellCommands() []tellCommand {
 				}
 				return []string{char + " is NOT hidden!"}
 			}},
-		{name: "help", bare: true, reply: func(_, oper string) []string {
-			if oper == "" {
-				return menu
-			}
-			return Help(oper)
-		}},
-		{name: "lr", bare: true, reply: func(char, oper string) []string {
-			return LoadReport(oper, char)
-		}},
-		{name: "lrdel", reply: func(_, oper string) []string {
-			return []string{LRDel(oper)}
-		}},
+		{name: "lr", group: miscCmds, bare: true,
+			menu: "Load reports for rares or global mobs: lr, lr <report>",
+			help: []string{"Syntax: tell katumi lr -- " +
+				"Katumi provides a list of load " +
+				"reports for the current boot. This could be rares or quests " +
+				"other players have found or completed. Use the 'lrdel' command " +
+				"to remove bad or out of date reports.",
+				"Syntax: tell katumi lr <report> -- " +
+					"Example: tell katumi lr timestop gnome at ako village -- " +
+					"Katumi adds <report> " +
+					"to the list of load reports for the current boot. If you " +
+					"find " +
+					"a rare, global load, or complete a quest or the like, " +
+					"report " +
+					"it along with a location so other players will know!"},
+			reply: func(char, oper string) []string {
+				return LoadReport(oper, char)
+			}},
+		{name: "lrdel", group: miscCmds, menu: "lrdel <num>",
+			help: []string{"Syntax: tell katumi lrdel <num> -- " +
+				"Example: tell katumi lrdel 3 -- " +
+				"Katumi removes the " +
+				"numbered item from the load reports, if a quest is completed " +
+				"or a rare killed, or a report found to be inaccurate. Please " +
+				"do not abuse this command - this service helps everyone."},
+			reply: func(_, oper string) []string {
+				return []string{LRDel(oper)}
+			}},
 	}
 }
 

@@ -148,7 +148,8 @@ func FindItem(oper string, length string) []string {
 }
 
 // Stat is stat's reply: the short stats for the item named in oper, then
-// for the items that share its name.
+// for the items that share its name, or for a name that finds nothing, the
+// 404 and a guess at what was meant.
 func Stat(oper string) []string {
 	return findItem(oper, "short_stats", true, false)
 }
@@ -164,11 +165,12 @@ func Astat(oper string) []string {
 const itemLimit = 10
 
 // findItem looks up the item named in oper and returns its stats, in the
-// length asked for. With namesakes, the items that share its name follow
-// (see sameName), unless oper ends in a number, which names just one of
-// them, as in stat longsword 2. With loads, each item's stats are followed
-// by its Loads on line.
-func findItem(oper string, length string, namesakes, loads bool) []string {
+// length asked for. For a tell, the items that share its name follow (see
+// sameName), unless oper ends in a number, which names just one of them, as
+// in stat longsword 2, and a name that finds nothing gets a guess at what
+// was meant (noName). -item gets neither, as it passes on one line. With
+// loads, each item's stats are followed by its Loads on line.
+func findItem(oper string, length string, tell, loads bool) []string {
 	db, err := OpenItemDB()
 	if err != nil {
 		log.Printf("%s: %v\n", itemDBFile, err)
@@ -177,14 +179,17 @@ func findItem(oper string, length string, namesakes, loads bool) []string {
 	defer db.Close()
 
 	items, more, err := lookUpItem(db, oper, length,
-		namesakes && !endsInNumber(oper))
+		tell && !endsInNumber(oper))
 	if err != nil {
 		// not a database, no eq table, a column gone: say so, rather than
 		// that the item doesn't exist
 		log.Printf("%s: %s: %v\n", itemDBFile, oper, err)
 		return []string{itemsDown}
 	}
-	if len(items) == 0 {
+	switch {
+	case len(items) == 0 && tell:
+		return noName(db, "eq", "item", oper)
+	case len(items) == 0:
 		return []string{NotFound("item", oper)}
 	}
 	var res []string
@@ -484,7 +489,7 @@ const ofAccount = "(account_name = " +
 	"WHERE LOWER(char_name) = LOWER(?) AND vis = 't') " +
 	"OR LOWER(account_name) = LOWER(?))"
 
-func Who(oper string) string {
+func Who(oper string) []string {
 	db := OpenDB()
 	defer db.Close()
 
@@ -510,9 +515,9 @@ func Who(oper string) string {
 	ChkRows(rows)
 
 	if !strings.Contains(txt, "@") {
-		txt = NotFound("character or account", oper)
+		return noChar(db, "character or account", oper)
 	}
-	return txt
+	return []string{txt}
 }
 
 // Clist lists the visible alts of the account oper names, by its name or
@@ -551,7 +556,7 @@ func Clist(oper string) []string {
 	ChkRows(rows)
 	switch {
 	case len(accts) == 0:
-		return []string{NotFound("character or account", name)}
+		return noChar(db, "character or account", name)
 	case noClass != "":
 		return []string{NotFound("class", noClass)}
 	case len(txts) == 0 && len(accts) == 1:
@@ -648,7 +653,7 @@ func (f clistFilter) String() string {
 	return fmt.Sprintf("%s of level %d to %d", alts, f.lo, f.hi)
 }
 
-func CharInfo(oper string) string {
+func CharInfo(oper string) []string {
 	db := OpenDB()
 	defer db.Close()
 
@@ -657,21 +662,17 @@ func CharInfo(oper string) string {
 		"FROM chars WHERE vis = 't' " +
 		"AND LOWER(char_name) = LOWER(?)"
 
-	var txt string
 	var c Char
 	err := db.QueryRow(query, oper).Scan(
 		&c.lvl, &c.class, &c.name, &c.race, &c.acct, &c.seen)
 	if err == sql.ErrNoRows {
-		txt = NotFound("character", oper)
-	} else if err != nil {
-		fatal(err)
-	} else {
-		txt = c.line()
+		return noChar(db, "character", oper)
 	}
-	return txt
+	ChkErr(err)
+	return []string{c.line()}
 }
 
-func Find(oper string) string {
+func Find(oper string) []string {
 	db := OpenDB()
 	defer db.Close()
 
@@ -685,7 +686,7 @@ func Find(oper string) string {
 	var c Char
 	err := db.QueryRow(query, oper, oper).Scan(&c.acct, &c.name, &seconds)
 	if err == sql.ErrNoRows {
-		txt = NotFound("character or account", oper)
+		return noChar(db, "character or account", oper)
 	} else if err != nil {
 		fatal(err)
 	} else {
@@ -720,7 +721,7 @@ func Find(oper string) string {
 				c.acct, c.name)
 		}
 	}
-	return txt
+	return []string{txt}
 }
 
 // Name is name's reply: the real name the player of the account oper means
@@ -729,7 +730,7 @@ func Find(oper string) string {
 // name on record. Of two with one, that's the account the DB has had longer,
 // and of two with none, the first by name: the order the two queries this
 // one replaced happened to answer in.
-func Name(oper string) string {
+func Name(oper string) []string {
 	db := OpenDB()
 	defer db.Close()
 
@@ -741,13 +742,14 @@ func Name(oper string) string {
 	err := db.QueryRow(query, oper, oper).Scan(&acct, &name)
 	switch {
 	case err == sql.ErrNoRows:
-		return NotFound("character or account", oper)
+		return noChar(db, "character or account", oper)
 	case err != nil:
 		fatal(err)
 	case !name.Valid:
-		return fmt.Sprintf("@%s did not disclose their real name", acct)
+		return []string{fmt.Sprintf("@%s did not disclose their real name",
+			acct)}
 	}
-	return fmt.Sprintf("@%s's real name is %s", acct, name.String)
+	return []string{fmt.Sprintf("@%s's real name is %s", acct, name.String)}
 }
 
 // onlineWindow is how lately a char has to have been on the who list to
@@ -1153,22 +1155,22 @@ type tellCommand struct {
 func tellCommands() []tellCommand {
 	return []tellCommand{
 		{name: "stat", reply: func(_, oper string) []string {
-			return withGuess(Stat(oper), "eq", oper)
+			return Stat(oper)
 		}},
 		{name: "astat", reply: func(_, oper string) []string {
-			return withGuess(Astat(oper), "eq", oper)
+			return Astat(oper)
 		}},
 		{name: "fstat", reply: func(_, oper string) []string {
 			return Fstat(oper)
 		}},
 		{name: "mstat", reply: func(_, oper string) []string {
-			return withGuess(FindMob(oper), "mobs", oper)
+			return FindMob(oper)
 		}},
 		{name: "who", reply: func(_, oper string) []string {
-			return withCharGuess([]string{Who(oper)})
+			return Who(oper)
 		}},
 		{name: "clist", reply: func(_, oper string) []string {
-			return withCharGuess(Clist(oper))
+			return Clist(oper)
 		}, hint: func(oper string) string {
 			if len(strings.Fields(oper)) > 1 {
 				return ""
@@ -1177,16 +1179,16 @@ func tellCommands() []tellCommand {
 				" cleric 50"
 		}},
 		{name: "char", reply: func(_, oper string) []string {
-			return withCharGuess([]string{CharInfo(oper)})
+			return CharInfo(oper)
 		}},
 		{name: "find", reply: func(_, oper string) []string {
-			return withCharGuess([]string{Find(oper)})
+			return Find(oper)
 		}},
 		{name: "class", reply: func(char, oper string) []string {
 			return FindClass(oper, char)
 		}},
 		{name: "name", reply: func(_, oper string) []string {
-			return withCharGuess([]string{Name(oper)})
+			return Name(oper)
 		}},
 		{name: "addname", reply: func(char, oper string) []string {
 			return []string{AddName(oper, char)}

@@ -150,17 +150,13 @@ func bareItem(tell string) string {
 	return ""
 }
 
-// withGuess adds a line to a name lookup's reply that's only its 404: the
-// names in table (eq or mobs) that oper was likely after, if there are any.
-func withGuess(txt []string, table string, oper string) []string {
-	if len(txt) != 1 || !strings.HasPrefix(txt[0], "404 ") {
-		return txt
-	}
-	db, err := OpenItemDB()
-	if err != nil {
-		return txt
-	}
-	defer db.Close()
+// noName is the reply to a tell that looked oper up in table (eq or mobs)
+// and found nothing: the 404 for what it was after (item or mob), then the
+// names in the table that oper was likely meant for, if there are any
+// (guessNames). The lookup that came up empty calls it, so the miss is acted
+// on where it's known, and nothing has to read a 404 back out of a reply.
+func noName(db *sql.DB, table, what, oper string) []string {
+	txt := []string{NotFound(what, oper)}
 	guess, err := guessNames(db, table, oper)
 	if err != nil {
 		log.Printf("%s: guessing at %s: %v\n", itemDBFile, oper, err)
@@ -365,22 +361,19 @@ func looseNames(names, lower, words []string) []string {
 	return nil
 }
 
-// withCharGuess adds a line to the reply of a lookup in chars that's only
-// its 404: the names the one it couldn't find was likely meant for, if
-// there are any (guessChars). The name is read from the 404, which gives
+// noChar is the reply of a lookup in chars that found no one called name:
+// the 404 for what it was after (character, or character or account), then
+// the names it was likely meant for, if there are any (guessChars). name is
 // what the command looked up: clist's is the first word of what it was sent.
-func withCharGuess(txt []string) []string {
-	if len(txt) != 1 || !strings.HasPrefix(txt[0], "404 character") {
-		return txt
-	}
-	_, name, ok := strings.Cut(txt[0], " not found: ")
-	if !ok || name == "" || strings.ContainsFunc(name, func(r rune) bool {
+// Only a name that's all letters gets a guess. As with noName, the lookup
+// that came up empty calls it.
+func noChar(db *sql.DB, what, name string) []string {
+	txt := []string{NotFound(what, name)}
+	if name == "" || strings.ContainsFunc(name, func(r rune) bool {
 		return !unicode.IsLetter(r)
 	}) {
 		return txt
 	}
-	db := OpenDB()
-	defer db.Close()
 	guess, err := guessChars(db, name)
 	if err != nil {
 		log.Printf("toril.db: guessing at %s: %v\n", name, err)

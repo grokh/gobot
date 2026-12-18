@@ -51,7 +51,7 @@ func FindMob(oper string) []string {
 		return []string{mobsDown}
 	}
 	if len(res) == 0 {
-		return []string{NotFound("mob", oper)}
+		return noName(db, "mobs", "mob", oper)
 	}
 	return res
 }

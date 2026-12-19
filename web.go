@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -425,6 +426,10 @@ const sitePrefix = "/torileq"
 // says it carries more is refused there, before gobot sees it.
 const nginxMaxBody = 50 << 10
 
+// siteMethods are the methods grokh.com's nginx lets through. It answers any
+// other with 405 itself, before gobot sees the request.
+var siteMethods = []string{"GET", "HEAD", "POST"}
+
 // siteHeaders are the headers grokh.com's nginx adds to every answer, all
 // but Strict-Transport-Security, which means nothing without HTTPS. The
 // policy is the one that bites: it blocks inline script and style, and
@@ -456,7 +461,7 @@ func preview(site http.Handler) http.Handler {
 		}
 		h.Set("Cache-Control", "no-store")
 		switch {
-		case r.Method != "GET" && r.Method != "HEAD" && r.Method != "POST":
+		case !slices.Contains(siteMethods, r.Method):
 			http.Error(w, "405 Not Allowed", http.StatusMethodNotAllowed)
 		case r.ContentLength > nginxMaxBody:
 			http.Error(w, "413 Request Entity Too Large",

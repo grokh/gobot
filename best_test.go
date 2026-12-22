@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // bestItem is a test item for a fill: its name, its worn and item_flags,
@@ -446,6 +447,23 @@ func testBuildBest(t *testing.T, db *sql.DB) {
 		crystal, "capout")...),
 		fillPicks(t, db, human, resists(capAt(12, spirit)), nil))
 	maxWays = was
+
+	// one fill at a time: another waits, and then runs
+	fillLock.Lock()
+	filled := make(chan error, 1)
+	go func() {
+		_, err := bestSet(db, buildChar{}, wisdom,
+			make([]bool, len(buildSlots)), make([]*buildItem, len(buildSlots)))
+		filled <- err
+	}()
+	select {
+	case <-filled:
+		t.Errorf("bestSet() check failed: it ran beside another fill")
+		fillLock.Unlock()
+	case <-time.After(300 * time.Millisecond):
+		fillLock.Unlock()
+		chkErr(t, <-filled)
+	}
 
 	for words, want := range map[string]string{"": "", "fire": "fire",
 		"fire acid": "fire and acid", "fire cold acid": "fire, cold and acid"} {

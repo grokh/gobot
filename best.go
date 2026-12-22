@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Fill, on the build designer's page, fills a set with the items that give
@@ -1042,10 +1043,16 @@ func (f *filler) fillHands(t table) table {
 	return out
 }
 
+// fillLock lets one fill run at a time. maxWays bounds what one holds, but ten
+// at once held 676 MB, more than the server has free, so the rest wait.
+var fillLock sync.Mutex
+
 // bestSet finds the best set for a fill for the character c, around the
-// items a set keeps.
+// items a set keeps. It waits for any fill already under way.
 func bestSet(db *sql.DB, c buildChar, o bestOpts, kept []bool,
 	keptItems []*buildItem) (filled, error) {
+	fillLock.Lock()
+	defer fillLock.Unlock()
 	cands, err := candidates(db, c, o)
 	if err != nil {
 		return filled{}, err

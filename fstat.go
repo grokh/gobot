@@ -562,9 +562,19 @@ type fstatPart struct {
 	ok    bool       // whether it could be read
 	field fstatField // what it was read as
 	// if it couldn't be read: the things it could mean, if it could mean
-	// several, or else a guess at what it meant, as one field or several
+	// several
 	could []fstatField
-	guess []fstatField
+}
+
+// guess is a guess at what a field that couldn't be read meant, as one field
+// or several. There's none if it could mean several things. It's worked out
+// only when a reply needs it, as it tries every name fstat knows, and the
+// site, which takes far longer searches than a tell can hold, shows none.
+func (p fstatPart) guess() []fstatField {
+	if p.ok || len(p.could) > 0 {
+		return nil
+	}
+	return guessField(p.text)
 }
 
 // fstatQuery is an fstat search, read.
@@ -580,9 +590,6 @@ func readFstat(oper string) fstatQuery {
 		}
 		p := fstatPart{text: text}
 		p.field, p.could, p.ok = readField(text)
-		if !p.ok && len(p.could) == 0 {
-			p.guess = guessField(text)
-		}
 		q = append(q, p)
 	}
 	return q
@@ -641,10 +648,11 @@ func (q fstatQuery) fixed() (fstatQuery, bool) {
 			f = append(f, p)
 			continue
 		}
-		if len(p.guess) == 0 {
+		guess := p.guess()
+		if len(guess) == 0 {
 			return nil, false
 		}
-		for _, g := range p.guess {
+		for _, g := range guess {
 			f = append(f, fstatPart{ok: true, field: g})
 		}
 	}

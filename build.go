@@ -30,7 +30,10 @@ import (
 
 // maxSets is the most sets a build compares, A to D. A link to four full
 // sets, with the longest names in eq in every slot, is about 7.3 KB, inside
-// the 8 KB nginx allows a request line.
+// the 8 KB nginx allows a request line. The answer to a change has the link
+// in its Location header too, and nginx takes only 4 KB of headers from a
+// program behind it unless its proxy_buffer_size says more, as the live
+// site's does.
 const maxSets = 4
 
 // minSets is how many sets the page shows, filled or not.

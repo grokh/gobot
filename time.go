@@ -62,6 +62,15 @@ func Uptime(curup string, seen time.Time) {
 	db := OpenDB()
 	defer db.Close()
 
+	// Read and written in one transaction, begun IMMEDIATE (see OpenDB), so
+	// of two checks written at once the second sees what the first wrote.
+	// Apart, both could find the old boot there, and record a reboot twice.
+	tx, err := db.Begin()
+	ChkErr(err)
+	// a fatal error below saves nothing and frees the lock; after Commit,
+	// this does nothing
+	defer tx.Rollback()
+
 	// the current boot, the same one lr reports on, with its start in
 	// whole seconds (a start that can't be read is 1970, so the check is a
 	// new boot)
@@ -71,19 +80,18 @@ func Uptime(curup string, seen time.Time) {
 	var oldid int
 	var oldup string
 	var started sql.NullInt64
-	err := db.QueryRow(query).Scan(&oldid, &oldup, &started)
+	err = tx.QueryRow(query).Scan(&oldid, &oldup, &started)
 	ChkErr(err)
 	oldtime := parseUptime(oldup)
 	oldstart := time.Unix(started.Int64, 0)
 
+	booted := false
 	switch {
 	case start.Sub(oldstart) > max(oldtime/2, startSlack):
-		// written before the alert goes, so an alert that fails can't lose
-		// the boot
-		_, err = db.Exec("INSERT INTO boots (boot_time, uptime) VALUES(?, ?)",
+		_, err = tx.Exec("INSERT INTO boots (boot_time, uptime) VALUES(?, ?)",
 			start, curup)
 		ChkErr(err)
-		sendBootAlert()
+		booted = true
 	case seen.Before(oldstart.Add(-startSlack)):
 		// an older boot's check, held up past the reboot: its uptime isn't
 		// this boot's
@@ -96,12 +104,18 @@ func Uptime(curup string, seen time.Time) {
 		// A newer check that gives an earlier start moves the boot's back to
 		// it, which puts it right when the boot's first check was seen late,
 		// and in a new toril.db, whose first boot is only a stand-in.
-		_, err = db.Exec("UPDATE boots SET boot_time = ?, uptime = ? "+
+		_, err = tx.Exec("UPDATE boots SET boot_time = ?, uptime = ? "+
 			"WHERE boot_id = ?", start, curup, oldid)
 		ChkErr(err)
 	default:
-		_, err = db.Exec("UPDATE boots SET uptime = ? WHERE boot_id = ?",
+		_, err = tx.Exec("UPDATE boots SET uptime = ? WHERE boot_id = ?",
 			curup, oldid)
 		ChkErr(err)
+	}
+	ChkErr(tx.Commit())
+	// once it's saved, so an alert that fails can't lose the boot, and
+	// toril.db isn't held while it's sent
+	if booted {
+		sendBootAlert()
 	}
 }

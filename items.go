@@ -425,7 +425,7 @@ func itemColumns() []string {
 }
 
 // minShare is how much of the TorilDB.db in use a new copy must hold, by
-// item count, to replace it: a cut-off export shouldn't.
+// item count and by mob count, to replace it: a cut-off export shouldn't.
 const minShare = 0.9
 
 // hasColumns checks that table has every one of columns, by reading them.
@@ -445,8 +445,8 @@ func hasColumns(db *sql.DB, table string, columns []string) error {
 // CheckItemDB checks that the file at path is a TorilDB.db gobot can use:
 // whole, with eq and mobs tables holding every column gobot reads, and not
 // much smaller than the TorilDB.db in use here, if there is one, by item
-// count. torildb.sh runs it on each download before putting the download
-// in place.
+// count or by mob count. torildb.sh runs it on each download before putting
+// the download in place.
 func CheckItemDB(path string) (string, error) {
 	db, err := openItemDB(path)
 	if err != nil {
@@ -482,16 +482,23 @@ func CheckItemDB(path string) (string, error) {
 	if err := db.QueryRow("SELECT COUNT(*) FROM mobs").Scan(&mobs); err != nil {
 		return "", err
 	}
-	if n == 0 {
-		return "", errors.New("no items")
-	}
-	if cur, err := OpenItemDB(); err == nil {
+	cur, err := OpenItemDB()
+	if err == nil {
 		defer cur.Close()
+	}
+	for _, c := range []struct {
+		what, table string
+		n           int
+	}{{"items", "eq", n}, {"mobs", "mobs", mobs}} {
+		if c.n == 0 {
+			return "", errors.New("no " + c.what)
+		}
 		var have int
-		if cur.QueryRow("SELECT COUNT(*) FROM eq").Scan(&have) == nil &&
-			float64(n) < minShare*float64(have) {
-			return "", fmt.Errorf("%d items, but the %s in use has %d",
-				n, itemDBFile, have)
+		if cur != nil && cur.QueryRow("SELECT COUNT(*) FROM "+
+			c.table).Scan(&have) == nil &&
+			float64(c.n) < minShare*float64(have) {
+			return "", fmt.Errorf("%d %s, but the %s in use has %d",
+				c.n, c.what, itemDBFile, have)
 		}
 	}
 	return fmt.Sprintf("%s ok: %d items, %d mobs, newest %s", path, n, mobs,

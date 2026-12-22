@@ -56,10 +56,10 @@ const (
 // and refuses the login and the first relogin. It comes up for the next
 // relogin, and then puts the script through what can go wrong at login:
 // a garbled first line, prompts that come before the answer to the last,
-// an account turned down three times, and a login that stalls. Each
-// answer has to wait for its prompt and go out once, only the password
-// prompt may get the password, and the script's ticker may send nothing
-// until the character is in.
+// an account turned down three times, a login that stalls, and a MUD that
+// takes the connection and says nothing. Each answer has to wait for its
+// prompt and go out once, only the password prompt may get the password,
+// and the script's ticker may send nothing until the character is in.
 //
 // Logging in straight from a reconnect event nests each failed retry
 // inside the last until tt++ runs out of stack, so the script has to log
@@ -147,11 +147,28 @@ func (s tinScript) reconnect(t *testing.T, tt, bin, work string) {
 	}
 	m.c.Close()
 
-	// It logs in again, and its ticker starts once the character is in.
+	// It connects again, and the MUD never says a word: with no prompt to
+	// go by, the script still has to give up on that connection.
 	m = tin.connection(t, ln, "again after giving up on a quiet login")
+	asked = time.Now()
+	m.closes("when the MUD said nothing at all")
+	if wait := time.Since(asked); wait < loginWatch/2 {
+		t.Errorf("tintin gave up on a silent MUD after %v, without "+
+			"waiting for its first prompt", wait.Round(time.Millisecond))
+	}
+	m.c.Close()
+
+	// It logs in again, and its ticker starts once the character is in.
+	m = tin.connection(t, ln, "again after giving up on a silent MUD")
 	defer m.c.Close()
+	in := time.Now()
 	m.login(s.login)
 	m.waitLine(s.tick, "from the ticker once the character was in")
+	// The watch that gives up on a stalled login has to end with the login.
+	for time.Since(in) < loginWatch+time.Second {
+		m.waitLine(s.tick, "from the ticker of a character who was in, "+
+			"for as long as the watch on a login lasts")
+	}
 
 	// The backup goes on with the character in.
 	if s.daily {
@@ -194,7 +211,7 @@ func (s tinScript) reconnect(t *testing.T, tt, bin, work string) {
 	}
 	if s.botLog {
 		// what tintin noted: each connect, the first of the failed ones,
-		// each login, each drop, and why it gave up on two logins
+		// each login, each drop, and why it gave up on three logins
 		host, port, err := net.SplitHostPort(addr)
 		chkErr(t, err)
 		to := regexp.QuoteMeta(host + " port " + port)
@@ -207,6 +224,8 @@ func (s tinScript) reconnect(t *testing.T, tt, bin, work string) {
 			"connected to "+to, in, from,
 			"connected to "+to,
 			"the MUD kept asking for the account, logging in again", from,
+			"connected to "+to,
+			"the login stalled, logging in again", from,
 			"connected to "+to,
 			"the login stalled, logging in again", from,
 			"connected to "+to, in,

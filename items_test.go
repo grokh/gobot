@@ -938,6 +938,13 @@ func testCheckItemDB(t *testing.T) {
 		"short_stats renamed": func(path string) {
 			renameColumn(t, path, "short_stats", "short")
 		},
+		// only the build designer reads these two
+		"usable_by renamed": func(path string) {
+			renameColumn(t, path, "usable_by", "usableby")
+		},
+		"wt renamed": func(path string) {
+			renameColumn(t, path, "wt", "pounds")
+		},
 		"most items gone": func(path string) {
 			writeItemDB(t, path, testEq[:2])
 		},

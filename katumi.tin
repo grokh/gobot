@@ -80,9 +80,9 @@
 #nop menu. A first line the MUD garbles only gets the account asked for
 #nop again, so the password never goes out at the account prompt. The
 #nop account goes out a second after its prompt, unless the next prompt
-#nop comes first. After three tries at the account, or a minute without
-#nop reaching the menu, the session is zapped and logs back in. A password
-#nop turned down twice stops the logins (loginstop).
+#nop comes first. After three tries at the account, or a minute from the
+#nop connect without reaching the menu, the session is zapped and logs back
+#nop in. A password turned down twice stops the logins (loginstop).
 #var {ingame} {0}
 #alias {login} {
 	#var {acctsent} {0};
@@ -92,10 +92,7 @@
 	#act {^Account name:} {
 		#if {$pwsent >= 2} {loginstop} {
 			#if {$acctsent >= 3} {botlog the MUD kept asking for the account, logging in again;#zap} {
-				#if {$acctsent == 0} {
-					logon;
-					#delay {loginwatch} {botlog the login stalled, logging in again;#zap} {60}
-				};
+				#if {$acctsent == 0} {logon};
 				#math {acctsent} {$acctsent + 1};
 				#delay {sendacct} {$acct} {1}
 			}
@@ -148,7 +145,10 @@
 #nop these events nests every retry inside the last failed one until tintin
 #nop runs out of stack. #gts fills in variables before the startup session
 #nop gets the command, so its counts are kept in aliases it runs.
-#event {SESSION CONNECTED} {#gts {connected %1 port %3}}
+#nop The minute a login gets to reach the menu runs from the connect, in the
+#nop MUD's session, so that a MUD that takes the connection and says nothing is
+#nop left too. acctsent is 0 only in a session login opened.
+#event {SESSION CONNECTED} {#if {"$acctsent" == "0"} {#delay {loginwatch} {botlog the login stalled, logging in again;#zap} {60}};#gts {connected %1 port %3}}
 #event {SESSION DISCONNECTED} {botlog disconnected from %1;#gts {#delay {relogin} {login} {5}}}
 #event {SESSION TIMED OUT} {#gts {connfailed %1 port %3}}
 #nop Back up toril.db at midnight, once, in the game or not. tintin fires a

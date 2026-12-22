@@ -407,8 +407,9 @@ func zoneNames(values []string) []string {
 	return names
 }
 
-// itemColumns are the eq columns gobot reads, which CheckItemDB makes sure a
-// new TorilDB.db still has.
+// itemColumns are the eq columns gobot reads for stats and searches, which
+// CheckItemDB makes sure a new TorilDB.db still has. The build designer's
+// are in itemQuery, which CheckItemDB runs.
 func itemColumns() []string {
 	// armor isn't a stat of its own, but acSQL reads it
 	cols := []string{"name", "short_stats", "long_stats", "date", "zone",
@@ -465,6 +466,11 @@ func CheckItemDB(path string) (string, error) {
 	}
 	if err := hasColumns(db, "mobs", mobColumns); err != nil {
 		return "", err
+	}
+	// The build designer reads columns of its own, usable_by and wt, so its
+	// query is run as it stands.
+	if _, err := queryItems(db, " LIMIT 1"); err != nil {
+		return "", fmt.Errorf("the build designer's query: %w", err)
 	}
 
 	var n, mobs int

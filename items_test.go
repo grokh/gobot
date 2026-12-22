@@ -948,6 +948,12 @@ func testCheckItemDB(t *testing.T) {
 		"most items gone": func(path string) {
 			writeItemDB(t, path, testEq[:2])
 		},
+		"no mobs": func(path string) {
+			changeItemDB(t, path, "DELETE FROM mobs")
+		},
+		"most mobs gone": func(path string) {
+			changeItemDB(t, path, "DELETE FROM mobs WHERE rowid > 3")
+		},
 		"no mobs table": func(path string) {
 			changeItemDB(t, path, "DROP TABLE mobs")
 		},
@@ -957,11 +963,22 @@ func testCheckItemDB(t *testing.T) {
 		},
 		"not there": func(path string) {},
 	}
+	says := map[string]string{
+		"most items gone": fmt.Sprintf("2 items, but the TorilDB.db in use "+
+			"has %d", len(testEq)),
+		"no mobs": "no mobs",
+		"most mobs gone": fmt.Sprintf("3 mobs, but the TorilDB.db in use "+
+			"has %d", len(testMobs)),
+	}
 	for what, spoil := range bad {
 		path := filepath.Join(t.TempDir(), "new.db")
 		spoil(path)
-		if msg, err := CheckItemDB(path); err == nil {
+		msg, err := CheckItemDB(path)
+		if err == nil {
 			t.Errorf("CheckItemDB() check failed: %s passed: %s", what, msg)
+		} else if want := says[what]; want != "" && err.Error() != want {
+			t.Errorf("CheckItemDB() check failed: %s: %q, want %q", what,
+				err, want)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -100,15 +101,31 @@ func Test_Class(t *testing.T) {
 		chk(t, "class "+name+" from the good side", good,
 			FindClass(name, "Gil"))
 	}
-	chk(t, "class with minimum level", []string{
-		"Accounts online with a level 45+ Cleric on the good side:",
-		good[1],
-		"@Ann, online as Ann: Annb (Moon Elf), Annc (Human), Annh (Human)",
-		good[3],
-	}, FindClass("cle 45+", "Gil"))
-	chk(t, "no class at minimum level", []string{
-		"No one else online has a level 45+ Lich on the good side.",
-	}, FindClass("lich 45+", "Gil"))
+	// a level, before or after the class, in any form clist takes
+	ann := "@Ann, online as Ann: "
+	for opers, lines := range map[string][]string{
+		"cleric 50|50 cle|cleric lvl 50": good,
+		"cle 45+|45+ cleric|cleric level 45+": {
+			"Accounts online with a level 45+ Cleric on the good side:",
+			good[1], ann + "Annb (Moon Elf), Annc (Human), Annh (Human)",
+			good[3]},
+		"cleric 45": {
+			"Accounts online with a level 45 Cleric on the good side:",
+			ann + "Annh (Human)"},
+		"cleric 45-49|cleric 49 45": {
+			"Accounts online with a level 45-49 Cleric on the good side:",
+			ann + "Annc (Human), Annh (Human)"},
+		"cleric 51+": {
+			"No one else online has a level 51+ Cleric on the good side."},
+		"lich 45+": {
+			"No one else online has a level 45+ Lich on the good side."},
+		"45+":     {"404 class not found: 45+"},
+		"xyz 45+": {"404 class not found: xyz"},
+	} {
+		for _, oper := range strings.Split(opers, "|") {
+			chk(t, "class "+oper, lines, FindClass(oper, "Gil"))
+		}
+	}
 
 	// Bea isn't on a cleric that's listed here
 	chk(t, "class from the evil side", []string{

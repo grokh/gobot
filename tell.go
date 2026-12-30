@@ -379,35 +379,46 @@ const ofAccount = "(account_name = " +
 	"WHERE LOWER(char_name) = LOWER(?) AND vis = 't') " +
 	"OR LOWER(account_name) = LOWER(?))"
 
+// The optional 45+ suffix follows clist's minimum-level notation.
+func level45(oper string) (string, bool) {
+	name, ok := strings.CutSuffix(strings.TrimSpace(oper), " 45+")
+	return strings.TrimSpace(name), ok
+}
+
 func Who(oper string) []string {
 	db := OpenDB()
 	defer db.Close()
 
-	var txt string
-	query := "SELECT account_name, char_name " +
+	name, high := level45(oper)
+	query := "SELECT account_name, char_name, char_level " +
 		"FROM chars WHERE vis = 't' AND " + ofAccount +
 		" ORDER BY char_level DESC, char_name ASC"
 
-	rows, err := db.Query(query, oper, oper)
+	rows, err := db.Query(query, name, name)
 	ChkErr(err)
 	defer rows.Close()
 
-	var c Char
+	var acct string
+	var names []string
 	for rows.Next() {
-		ChkErr(rows.Scan(&c.acct, &c.name))
-		if strings.Contains(txt, "@") {
-			txt += ", " + c.name
-		} else {
-			txt = "@" + c.acct
-			txt += ": " + c.name
+		var c Char
+		ChkErr(rows.Scan(&c.acct, &c.name, &c.lvl))
+		if acct == "" {
+			acct = c.acct
+		}
+		if !high || c.lvl >= 45 {
+			names = append(names, c.name)
 		}
 	}
 	ChkRows(rows)
 
-	if !strings.Contains(txt, "@") {
-		return noChar(db, "character or account", oper)
+	if acct == "" {
+		return noChar(db, "character or account", name)
 	}
-	return []string{txt}
+	if len(names) == 0 {
+		return []string{"@" + acct + " has no level 45+ alt."}
+	}
+	return []string{"@" + acct + ": " + strings.Join(names, ", ")}
 }
 
 // Clist lists the visible alts of the account oper names, by its name or
@@ -647,8 +658,8 @@ func Name(oper string) []string {
 const onlineWindow = time.Minute
 
 // FindClass is class's reply to asker, for filling a group slot: the
-// accounts online with a level 50 alt of the class oper names, one line
-// each, with the char its player is online as, so the asker knows whom to
+// accounts online with a level 50 alt (45 or higher with 45+) of the class
+// oper names, one line each, with the online char so the asker knows whom to
 // tell, then those alts. Accounts online as one of them come first, then
 // the rest by name. The asker's own account is left out, and so are alts
 // that can't group with the asker's char, going by race (see otherSide).
@@ -658,9 +669,15 @@ func FindClass(oper string, asker string) []string {
 	db := OpenDB()
 	defer db.Close()
 
-	class, ok := classFor(db, oper)
+	name, high := level45(oper)
+	class, ok := classFor(db, name)
 	if !ok {
-		return []string{NotFound("class", oper)}
+		return []string{NotFound("class", name)}
+	}
+
+	lo, hi, level := 50, 50, "50"
+	if high {
+		lo, hi, level = 45, anyLevel, "45+"
 	}
 
 	// the asker's account and race type, or neither for a char Katumi
@@ -687,14 +704,14 @@ func FindClass(oper string, asker string) []string {
 		"ORDER BY JULIANDAY(o.last_seen) DESC, o.char_name LIMIT 1) " +
 		"AS online " +
 		"FROM chars c LEFT JOIN races r ON r.race_name = c.char_race " +
-		"WHERE c.class_name = ? AND c.char_level = 50 AND c.vis = 't' " +
+		"WHERE c.class_name = ? AND c.char_level BETWEEN ? AND ? AND c.vis = 't' " +
 		"AND c.account_name != ? AND r.race_type IS NOT ? " +
 		"AND c.account_name IN (SELECT account_name FROM chars " +
 		"WHERE vis = 't' AND JULIANDAY(last_seen) > JULIANDAY(?))) " +
 		"SELECT alt, race, acct, online FROM alts " +
 		"ORDER BY LOWER(acct), online = alt DESC, alt"
 	since := now().UTC().Add(-onlineWindow).Format("2006-01-02 15:04:05.000")
-	rows, err := db.Query(query, class, askerAcct, otherSide(askerSide),
+	rows, err := db.Query(query, class, lo, hi, askerAcct, otherSide(askerSide),
 		since)
 	ChkErr(err)
 	defer rows.Close()
@@ -727,10 +744,10 @@ func FindClass(oper string, asker string) []string {
 		side = " on the " + strings.ToLower(askerSide) + " side"
 	}
 	if len(accts) == 0 {
-		return []string{"No one else online has a level 50 " + class + side +
+		return []string{"No one else online has a level " + level + " " + class + side +
 			"."}
 	}
-	txts := []string{"Accounts online with a level 50 " + class + side + ":"}
+	txts := []string{"Accounts online with a level " + level + " " + class + side + ":"}
 	for _, a := range accts {
 		txts = append(txts, "@"+a.acct+", online as "+a.online+": "+
 			strings.Join(a.alts, ", "))
@@ -1110,11 +1127,11 @@ func tellCommands() []tellCommand {
 			}},
 		{name: "who", group: peopleCmds,
 			menu: "Acct and char info: who <char/acct>",
-			help: []string{"Syntax: tell katumi who <acct/char> -- " +
+			help: []string{"Syntax: tell katumi who <acct/char> [45+] -- " +
 				"Example: tell katumi who rynshana -- " +
 				"Katumi provides the account name along with a list of every " +
 				"known alt of the named character as a reply. Also works with " +
-				"account names."},
+				"account names. Add 45+ to list only alts of level 45 or higher."},
 			reply: func(_, oper string) []string {
 				return Who(oper)
 			}},
@@ -1169,10 +1186,10 @@ func tellCommands() []tellCommand {
 		{name: "class", group: peopleCmds,
 			menu: "Find level 50 alts of a class among people online: " +
 				"class <class>",
-			help: []string{"Syntax: tell katumi class <class> -- " +
+			help: []string{"Syntax: tell katumi class <class> [45+] -- " +
 				"Example: tell katumi class cleric -- " +
 				"Katumi lists the accounts online now with a level 50 alt of " +
-				"that class: who each player is online as, so you know whom to " +
+				"that class (45 or higher with 45+): who each player is online as, so you know whom to " +
 				"ask to fill a group slot, then those alts. Only alts of your " +
 				"side of the racewar are listed (half-orcs count for both), and " +
 				"none of your own. The class can be its who list abbreviation " +

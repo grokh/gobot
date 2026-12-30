@@ -55,6 +55,8 @@ func Test_Class(t *testing.T) {
 		{"Ann", "Ann", "Warrior", "Human", 50, 10 * time.Second, "t"},
 		{"Ann", "Annb", "Cleric", "Moon Elf", 50, 48 * time.Hour, "t"},
 		{"Ann", "Annc", "Cleric", "Human", 49, 48 * time.Hour, "t"},
+		{"Ann", "Annh", "Cleric", "Human", 45, 48 * time.Hour, "t"},
+		{"Ann", "Annl", "Cleric", "Human", 44, 48 * time.Hour, "t"},
 		{"Ann", "Annd", "Cleric", "Human", 50, 48 * time.Hour, "f"},
 		// Bea is online as a cleric, and has a half-orc one, whose name
 		// comes first
@@ -98,6 +100,16 @@ func Test_Class(t *testing.T) {
 		chk(t, "class "+name+" from the good side", good,
 			FindClass(name, "Gil"))
 	}
+	chk(t, "class with minimum level", []string{
+		"Accounts online with a level 45+ Cleric on the good side:",
+		good[1],
+		"@Ann, online as Ann: Annb (Moon Elf), Annc (Human), Annh (Human)",
+		good[3],
+	}, FindClass("cle 45+", "Gil"))
+	chk(t, "no class at minimum level", []string{
+		"No one else online has a level 45+ Lich on the good side.",
+	}, FindClass("lich 45+", "Gil"))
+
 	// Bea isn't on a cleric that's listed here
 	chk(t, "class from the evil side", []string{
 		"Accounts online with a level 50 Cleric on the evil side:",

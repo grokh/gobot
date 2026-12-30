@@ -82,6 +82,16 @@ func Test_Clist(t *testing.T) {
 		return txt
 	}
 
+	chk(t, "who by account with minimum level", []string{
+		"@Bob: Bab, Bob, Bec",
+	}, Who("bob 45+"))
+	chk(t, "who by low-level alt with minimum level", []string{
+		"@Bob: Bab, Bob, Bec",
+	}, Who("Bid 45+"))
+	chk(t, "who without minimum level", []string{
+		"@Bob: Bab, Bob, Bec, Bid, Bod, Byz",
+	}, Who("bob"))
+
 	for opers, good := range map[string][]string{
 		// all of them, highest level first, then by name
 		"bob|BAB|bob 0+|bob level": lines(

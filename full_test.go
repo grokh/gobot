@@ -498,7 +498,7 @@ func testAcctChanges(t *testing.T) {
 		ReplyTo("Yog", "char tom"))
 	chk(t, "misread account not added",
 		[]string{"t Yog 404 character or account not found: Bob) (Half-Orc\n"},
-		ReplyTo("Yog", "who Bob) (Half-Orc"))
+		ReplyTo("Yog", "find Bob) (Half-Orc"))
 	// a light flag after the account is the MUD's, and read past; an account
 	// written into a title isn't, so the line's last one is the one that
 	// counts. Either way he's still Yog's.

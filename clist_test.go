@@ -82,16 +82,6 @@ func Test_Clist(t *testing.T) {
 		return txt
 	}
 
-	chk(t, "who by account with minimum level", []string{
-		"@Bob: Bab, Bob, Bec",
-	}, Who("bob 45+"))
-	chk(t, "who by low-level alt with minimum level", []string{
-		"@Bob: Bab, Bob, Bec",
-	}, Who("Bid 45+"))
-	chk(t, "who without minimum level", []string{
-		"@Bob: Bab, Bob, Bec, Bid, Bod, Byz",
-	}, Who("bob"))
-
 	for opers, good := range map[string][]string{
 		// all of them, highest level first, then by name
 		"bob|BAB|bob 0+|bob level": lines(
@@ -142,6 +132,36 @@ func Test_Clist(t *testing.T) {
 	} {
 		for _, oper := range strings.Split(opers, "|") {
 			chk(t, "Clist("+oper+")", good, Clist(oper))
+		}
+	}
+
+	// who reads the same, and lists the alts by name alone, a line for each
+	// account
+	for opers, good := range map[string][]string{
+		"bob|BID": {"@Bob: Bab, Bob, Bec, Bid, Bod, Byz"},
+		"bob 45+|Bid 45+|bob  45+|bob lvl 45+|bob level 45+": {
+			"@Bob: Bab, Bob, Bec"},
+		"bob 41+|bob 41-50":          {"@Bob: Bab, Bob, Bec"},
+		"bob 46+|bob 50|bob 50+":     {"@Bob: Bab, Bob"},
+		"bob cleric":                 {"@Bob: Bob, Bec, Bod"},
+		"bob cleric 45+|bob 45+ cle": {"@Bob: Bob, Bec"},
+		// one account's name and another's char: each alt is listed under
+		// its own account
+		"cal":            {"@Cal: Cid", "@Dot: Cal"},
+		"cal 45+":        {"@Cal: Cid"},
+		"cal 40|cal cle": {"@Dot: Cal"},
+
+		"bob 51+":       {"@Bob has no alt of level 51 or higher."},
+		"bob druid 45+": {"@Bob has no Druid of level 45 or higher."},
+		"amy 45+": {
+			"@Zoe and @Amy have no alt of level 45 or higher."},
+		"bob xyz 45+": {"404 class not found: xyz"},
+		"nobody|nobody 45+": {
+			"404 character or account not found: nobody"},
+		"bud 45+": {"404 character or account not found: bud"},
+	} {
+		for _, oper := range strings.Split(opers, "|") {
+			chk(t, "Who("+oper+")", good, Who(oper))
 		}
 	}
 

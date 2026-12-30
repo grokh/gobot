@@ -364,9 +364,9 @@ func looseNames(names, lower, words []string) []string {
 // noChar is the reply of a lookup in chars that found no one called name:
 // the 404 for what it was after (character, or character or account), then
 // the names it was likely meant for, if there are any (guessChars). name is
-// what the command looked up: clist's is the first word of what it was sent.
-// Only a name that's all letters gets a guess. As with noName, the lookup
-// that came up empty calls it.
+// what the command looked up: who's and clist's is the first word of what
+// they were sent. Only a name that's all letters gets a guess. As with
+// noName, the lookup that came up empty calls it.
 func noChar(db *sql.DB, what, name string) []string {
 	txt := []string{NotFound(what, name)}
 	if name == "" || strings.ContainsFunc(name, func(r rune) bool {

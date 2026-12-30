@@ -379,58 +379,13 @@ const ofAccount = "(account_name = " +
 	"WHERE LOWER(char_name) = LOWER(?) AND vis = 't') " +
 	"OR LOWER(account_name) = LOWER(?))"
 
-// The optional 45+ suffix follows clist's minimum-level notation.
-func level45(oper string) (string, bool) {
-	name, ok := strings.CutSuffix(strings.TrimSpace(oper), " 45+")
-	return strings.TrimSpace(name), ok
-}
-
-func Who(oper string) []string {
-	db := OpenDB()
-	defer db.Close()
-
-	name, high := level45(oper)
-	query := "SELECT account_name, char_name, char_level " +
-		"FROM chars WHERE vis = 't' AND " + ofAccount +
-		" ORDER BY char_level DESC, char_name ASC"
-
-	rows, err := db.Query(query, name, name)
-	ChkErr(err)
-	defer rows.Close()
-
-	var acct string
-	var names []string
-	for rows.Next() {
-		var c Char
-		ChkErr(rows.Scan(&c.acct, &c.name, &c.lvl))
-		if acct == "" {
-			acct = c.acct
-		}
-		if !high || c.lvl >= 45 {
-			names = append(names, c.name)
-		}
-	}
-	ChkRows(rows)
-
-	if acct == "" {
-		return noChar(db, "character or account", name)
-	}
-	if len(names) == 0 {
-		return []string{"@" + acct + " has no level 45+ alt."}
-	}
-	return []string{"@" + acct + ": " + strings.Join(names, ", ")}
-}
-
-// Clist lists the visible alts of the account oper names, by its name or
-// one of its chars', highest level first, a line each in the form NyyLIB
-// reads (see nyylib_test.go). A name that is one account's and another's
-// char lists both accounts. A class or a level after the name, or both,
-// lists only the alts that fit (see parseClist).
-func Clist(oper string) []string {
-	db := OpenDB()
-	defer db.Close()
-
-	name, f, noClass := parseClist(db, oper)
+// findAlts is the visible alts oper asks who or clist for, highest level
+// first: those of the account it names, by its name or one of its chars',
+// that fit the class or level after the name, or both (see parseAlts). A
+// name that is one account's and another's char finds both accounts' alts.
+// If there are none, miss is the reply that says why.
+func findAlts(db *sql.DB, oper string) (alts []Char, miss []string) {
+	name, f, noClass := parseAlts(db, oper)
 	query := "SELECT char_level, class_name, char_name, char_race, " +
 		"account_name, DATETIME(last_seen) " +
 		"FROM chars WHERE vis = 't' AND " + ofAccount +
@@ -440,38 +395,78 @@ func Clist(oper string) []string {
 	ChkErr(err)
 	defer rows.Close()
 
-	var txts []string
 	var accts []string
-	var c Char
 	for rows.Next() {
+		var c Char
 		ChkErr(rows.Scan(&c.lvl, &c.class, &c.name,
 			&c.race, &c.acct, &c.seen))
 		if !slices.Contains(accts, c.acct) {
 			accts = append(accts, c.acct)
 		}
-		if !f.fits(c) {
-			continue
+		if f.fits(c) {
+			alts = append(alts, c)
 		}
-		txts = append(txts, c.line())
 	}
 	ChkRows(rows)
 	switch {
 	case len(accts) == 0:
-		return noChar(db, "character or account", name)
+		return nil, noChar(db, "character or account", name)
 	case noClass != "":
-		return []string{NotFound("class", noClass)}
-	case len(txts) == 0 && len(accts) == 1:
-		return []string{"@" + accts[0] + " has no " + f.String() + "."}
-	case len(txts) == 0:
-		return []string{"@" + strings.Join(accts, " and @") + " have no " +
-			f.String() + "."}
+		return nil, []string{NotFound("class", noClass)}
+	case len(alts) == 0 && len(accts) == 1:
+		return nil, []string{"@" + accts[0] + " has no " + f.String() + "."}
+	case len(alts) == 0:
+		return nil, []string{"@" + strings.Join(accts, " and @") +
+			" have no " + f.String() + "."}
+	}
+	return alts, nil
+}
+
+// Who lists the names of the alts oper asks for (see findAlts), a line for
+// each account.
+func Who(oper string) []string {
+	db := OpenDB()
+	defer db.Close()
+
+	alts, miss := findAlts(db, oper)
+	if miss != nil {
+		return miss
+	}
+	var accts []string
+	names := map[string][]string{} // each account's alts
+	for _, c := range alts {
+		if names[c.acct] == nil {
+			accts = append(accts, c.acct)
+		}
+		names[c.acct] = append(names[c.acct], c.name)
+	}
+	var txts []string
+	for _, acct := range accts {
+		txts = append(txts, "@"+acct+": "+strings.Join(names[acct], ", "))
 	}
 	return txts
 }
 
-// clistFilter is which alts a clist lists: those of class, or of any class
-// if it's "", from level lo to level hi.
-type clistFilter struct {
+// Clist lists the alts oper asks for (see findAlts), a line each in the
+// form NyyLIB reads (see nyylib_test.go).
+func Clist(oper string) []string {
+	db := OpenDB()
+	defer db.Close()
+
+	alts, miss := findAlts(db, oper)
+	if miss != nil {
+		return miss
+	}
+	var txts []string
+	for _, c := range alts {
+		txts = append(txts, c.line())
+	}
+	return txts
+}
+
+// altFilter is which alts a who, clist or class lists: those of class, or
+// of any class if it's "", from level lo to level hi.
+type altFilter struct {
 	class  string
 	lo, hi int
 }
@@ -479,27 +474,40 @@ type clistFilter struct {
 // anyLevel is the top of a level range that has none.
 const anyLevel = math.MaxInt
 
-// clistLevel is a level in a clist: one level (50), a range (40-50), or
-// the bottom of a range with no top (45+).
-var clistLevel = regexp.MustCompile(`^(\d{1,3})(?:-(\d{1,3})|(\+))?$`)
+// altLevel is a level in a who, clist or class: one level (50), a range
+// (40-50), or the bottom of a range with no top (45+).
+var altLevel = regexp.MustCompile(`^(\d{1,3})(?:-(\d{1,3})|(\+))?$`)
 
-// parseClist reads a clist's oper: the name of a char or account, then
-// which of its alts to list, if not all: a class, a level, or both, in
-// either order. The class can be named any way class takes one (cleric,
-// cle, cler, dire raider). The level can be one (50), a range (40-50, or
-// 40 50) or a lowest (45+), and can come after the word level or lvl.
-// noClass is what was given as a class if it names none.
-func parseClist(db *sql.DB, oper string) (name string, f clistFilter,
+// parseAlts reads a who's or clist's oper: the name of a char or account,
+// then which of its alts to list, if not all (see parseFilter). noClass is
+// what was given as a class if it names none.
+func parseAlts(db *sql.DB, oper string) (name string, f altFilter,
 	noClass string) {
-	f = clistFilter{lo: 0, hi: anyLevel}
 	words := strings.Fields(oper)
 	if len(words) == 0 {
-		return "", f, ""
+		return "", altFilter{hi: anyLevel}, ""
 	}
-	var class []string
+	class, lo, hi, _ := parseFilter(words[1:])
+	f = altFilter{lo: lo, hi: hi}
+	if class != "" {
+		var ok bool
+		if f.class, ok = classFor(db, class); !ok {
+			noClass = class
+		}
+	}
+	return words[0], f, noClass
+}
+
+// parseFilter reads which alts to list: a class, a level, or both, in
+// either order. The class is as it was typed, for classFor to look up. The
+// level can be one (50), a range (40-50, or 40 50) or a lowest (45+), and
+// can come after the word level or lvl. With no level, leveled is false,
+// and lo to hi is every level.
+func parseFilter(words []string) (class string, lo, hi int, leveled bool) {
+	var names []string
 	var levels []int
-	for _, w := range words[1:] {
-		m := clistLevel.FindStringSubmatch(w)
+	for _, w := range words {
+		m := altLevel.FindStringSubmatch(w)
 		switch {
 		case m != nil:
 			for _, n := range m[1:3] {
@@ -513,32 +521,27 @@ func parseClist(db *sql.DB, oper string) (name string, f clistFilter,
 			}
 		case strings.EqualFold(w, "level") || strings.EqualFold(w, "lvl"):
 		default:
-			class = append(class, w)
+			names = append(names, w)
 		}
+	}
+	class = strings.Join(names, " ")
+	if len(levels) == 0 {
+		return class, 0, anyLevel, false
 	}
 	// levels given more than once, or a range given high to low, are read
 	// as the one range they span
-	if len(levels) > 0 {
-		f.lo, f.hi = slices.Min(levels), slices.Max(levels)
-	}
-	if len(class) > 0 {
-		var ok bool
-		if f.class, ok = classFor(db, strings.Join(class, " ")); !ok {
-			noClass = strings.Join(class, " ")
-		}
-	}
-	return words[0], f, noClass
+	return class, slices.Min(levels), slices.Max(levels), true
 }
 
 // fits reports whether c is one of the alts f lists.
-func (f clistFilter) fits(c Char) bool {
+func (f altFilter) fits(c Char) bool {
 	return (f.class == "" || c.class == f.class) &&
 		c.lvl >= f.lo && c.lvl <= f.hi
 }
 
 // String names the alts f lists, as a reply that found none says it:
 // "@Bob has no level 50 Cleric."
-func (f clistFilter) String() string {
+func (f altFilter) String() string {
 	alts := "alt"
 	if f.class != "" {
 		alts = f.class
@@ -658,10 +661,10 @@ func Name(oper string) []string {
 const onlineWindow = time.Minute
 
 // FindClass is class's reply to asker, for filling a group slot: the
-// accounts online with a level 50 alt (45 or higher with 45+) of the class
-// oper names, one line each, with the online char so the asker knows whom to
-// tell, then those alts. Accounts online as one of them come first, then
-// the rest by name. The asker's own account is left out, and so are alts
+// accounts online with a level 50 alt of the class oper names, or one of the
+// level it gives (see parseFilter), one line each, with the char its player
+// is online as, so the asker knows whom to tell, then those alts. Accounts
+// online as one of them come first, then the rest by name. The asker's own account is left out, and so are alts
 // that can't group with the asker's char, going by race (see otherSide).
 // Hidden alts aren't listed, and an account online only as a hidden alt
 // doesn't count as online.
@@ -669,15 +672,23 @@ func FindClass(oper string, asker string) []string {
 	db := OpenDB()
 	defer db.Close()
 
-	name, high := level45(oper)
+	name, lo, hi, leveled := parseFilter(strings.Fields(oper))
+	if name == "" { // only a level
+		name = oper
+	}
 	class, ok := classFor(db, name)
 	if !ok {
 		return []string{NotFound("class", name)}
 	}
-
-	lo, hi, level := 50, 50, "50"
-	if high {
-		lo, hi, level = 45, anyLevel, "45+"
+	if !leveled {
+		lo, hi = 50, 50
+	}
+	level := strconv.Itoa(lo)
+	switch {
+	case hi == anyLevel:
+		level += "+"
+	case hi != lo:
+		level += "-" + strconv.Itoa(hi)
 	}
 
 	// the asker's account and race type, or neither for a char Katumi
@@ -704,7 +715,8 @@ func FindClass(oper string, asker string) []string {
 		"ORDER BY JULIANDAY(o.last_seen) DESC, o.char_name LIMIT 1) " +
 		"AS online " +
 		"FROM chars c LEFT JOIN races r ON r.race_name = c.char_race " +
-		"WHERE c.class_name = ? AND c.char_level BETWEEN ? AND ? AND c.vis = 't' " +
+		"WHERE c.class_name = ? AND c.char_level BETWEEN ? AND ? " +
+		"AND c.vis = 't' " +
 		"AND c.account_name != ? AND r.race_type IS NOT ? " +
 		"AND c.account_name IN (SELECT account_name FROM chars " +
 		"WHERE vis = 't' AND JULIANDAY(last_seen) > JULIANDAY(?))) " +
@@ -743,11 +755,11 @@ func FindClass(oper string, asker string) []string {
 	if otherSide(askerSide) != "" {
 		side = " on the " + strings.ToLower(askerSide) + " side"
 	}
+	which := "a level " + level + " " + class + side
 	if len(accts) == 0 {
-		return []string{"No one else online has a level " + level + " " + class + side +
-			"."}
+		return []string{"No one else online has " + which + "."}
 	}
-	txts := []string{"Accounts online with a level " + level + " " + class + side + ":"}
+	txts := []string{"Accounts online with " + which + ":"}
 	for _, a := range accts {
 		txts = append(txts, "@"+a.acct+", online as "+a.online+": "+
 			strings.Join(a.alts, ", "))
@@ -1127,11 +1139,14 @@ func tellCommands() []tellCommand {
 			}},
 		{name: "who", group: peopleCmds,
 			menu: "Acct and char info: who <char/acct>",
-			help: []string{"Syntax: tell katumi who <acct/char> [45+] -- " +
+			help: []string{"Syntax: tell katumi who <acct/char> " +
+				"[class] [level] -- " +
 				"Example: tell katumi who rynshana -- " +
 				"Katumi provides the account name along with a list of every " +
 				"known alt of the named character as a reply. Also works with " +
-				"account names. Add 45+ to list only alts of level 45 or higher."},
+				"account names. Add a class, a level, or both, as for " +
+				"clist, to list only the alts that fit -- " +
+				"Example: tell katumi who rynshana 45+"},
 			reply: func(_, oper string) []string {
 				return Who(oper)
 			}},
@@ -1186,14 +1201,16 @@ func tellCommands() []tellCommand {
 		{name: "class", group: peopleCmds,
 			menu: "Find level 50 alts of a class among people online: " +
 				"class <class>",
-			help: []string{"Syntax: tell katumi class <class> [45+] -- " +
+			help: []string{"Syntax: tell katumi class <class> [level] -- " +
 				"Example: tell katumi class cleric -- " +
 				"Katumi lists the accounts online now with a level 50 alt of " +
-				"that class (45 or higher with 45+): who each player is online as, so you know whom to " +
+				"that class: who each player is online as, so you know whom to " +
 				"ask to fill a group slot, then those alts. Only alts of your " +
 				"side of the racewar are listed (half-orcs count for both), and " +
 				"none of your own. The class can be its who list abbreviation " +
-				"(cle) or the start of its name (necro)."},
+				"(cle) or the start of its name (necro). For alts of another " +
+				"level, add it: one level (49), a range (40-50) or a lowest " +
+				"(45+)."},
 			reply: func(char, oper string) []string {
 				return FindClass(oper, char)
 			}},

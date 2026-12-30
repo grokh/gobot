@@ -223,8 +223,8 @@ func testCharGuesses(t *testing.T, db *sql.DB) {
 		"who liloldste":  {both, "liloldste", ""},
 		"who lilahiddem": {both, "lilahiddem", ""},
 		// not one name
-		"who addalt lilithele": {both, "addalt lilithele", ""},
-		"who lilithele2":       {both, "lilithele2", ""},
+		"find addalt lilithele": {both, "addalt lilithele", ""},
+		"who lilithele2":        {both, "lilithele2", ""},
 	} {
 		want := []string{"t Yog 404 " + good[0] + " not found: " + good[1] +
 			"\n"}
